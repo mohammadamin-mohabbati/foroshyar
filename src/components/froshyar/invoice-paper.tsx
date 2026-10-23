@@ -54,7 +54,7 @@ export const InvoicePaper = forwardRef<HTMLDivElement, { invoice: Invoice }>(
               className="mx-auto h-16 w-16 rounded-xl object-contain"
             />
           )}
-          <p className="mt-2 text-lg font-black tracking-tight text-[var(--deep)]">
+          <p className="mt-2 text-lg font-black leading-snug text-[var(--deep)]">
             {profile.businessName || "نام کسب‌وکار"}
           </p>
           {(profile.businessAddress || profile.businessPhone) && (
@@ -115,8 +115,18 @@ export const InvoicePaper = forwardRef<HTMLDivElement, { invoice: Invoice }>(
                 <th className="w-8 px-1 py-2.5 font-bold">ردیف</th>
                 <th className="px-2 py-2.5 text-right font-bold">شرح کالا / خدمات</th>
                 <th className="w-16 px-1 py-2.5 font-bold">مقدار</th>
-                <th className="w-20 px-1 py-2.5 font-bold">مبلغ واحد</th>
-                <th className="w-20 px-1 py-2.5 font-bold">مبلغ کل</th>
+                <th className="w-24 px-1 py-2.5 font-bold">
+                  مبلغ واحد
+                  <span className="block text-[8.5px] font-medium opacity-85">
+                    ({currencyLabel})
+                  </span>
+                </th>
+                <th className="w-24 px-1 py-2.5 font-bold">
+                  مبلغ کل
+                  <span className="block text-[8.5px] font-medium opacity-85">
+                    ({currencyLabel})
+                  </span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -154,14 +164,9 @@ export const InvoicePaper = forwardRef<HTMLDivElement, { invoice: Invoice }>(
           </table>
         </div>
 
-        {/* پرداخت + توضیحات */}
+        {/* پرداخت + توضیحات — هر دو تمام‌عرض تا شماره‌ها یک‌خطی بمانند */}
         {(payRows.length > 0 || invoice.note) && (
-          <div
-            className={cn(
-              "grid gap-3 px-5 pt-3",
-              payRows.length > 0 && invoice.note ? "grid-cols-2" : "grid-cols-1"
-            )}
-          >
+          <div className="grid grid-cols-1 gap-3 px-5 pt-3">
             {payRows.length > 0 && (
               <div className="rounded-2xl border border-[#E3EAE7] p-3.5">
                 <p className="mb-2 border-b border-dashed border-[#DCE5E2] pb-1.5 text-[10px] font-extrabold text-[var(--deep)]">
@@ -169,11 +174,11 @@ export const InvoicePaper = forwardRef<HTMLDivElement, { invoice: Invoice }>(
                 </p>
                 <div className="space-y-1.5 text-[10px]">
                   {payRows.map((row) => (
-                    <div key={row.label} className="flex items-start justify-between gap-2">
+                    <div key={row.label} className="flex items-start justify-between gap-3">
                       <span className="shrink-0 pt-px text-[#64748B]">{row.label}:</span>
                       <span
                         dir={row.ltr ? "ltr" : "rtl"}
-                        className="min-w-0 break-all text-left font-bold leading-5"
+                        className="min-w-0 whitespace-nowrap text-left font-bold leading-5"
                       >
                         {row.ltr ? toFa(row.value) : row.value}
                       </span>

@@ -102,7 +102,7 @@ export const defaultProfile: Profile = {
   currency: "toman",
   taxEnabled: false,
   taxRate: 10,
-  invoiceStart: 1001,
+  invoiceStart: 1,
   theme: "green",
   dark: false,
   onboarded: false,
@@ -219,15 +219,27 @@ export const useStore = create<FroshState>()(
     }),
     {
       name: "froshyar-v1",
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => safeLocalStorage),
       // مهاجرت داده‌های قدیمی — فیلدهای جدید با مقدار پیش‌فرض پر می‌شوند
-      migrate: (persisted) => {
+      migrate: (persisted, version) => {
         const p = (persisted ?? {}) as Partial<FroshState>;
-        return {
-          ...p,
-          profile: { ...defaultProfile, ...(p.profile ?? {}) },
-        } as FroshState;
+        const profile = { ...defaultProfile, ...(p.profile ?? {}) };
+        // نسخه ۲ — شماره‌گذاری فاکتور از ۱:
+        // ۱) شماره شروع قدیمی (۱۰۰۱ پیش‌فرض یا ۱۰) به ۱ تغییر می‌کند
+        // ۲) فاکتورهای موجود به‌ترتیب تاریخ از ۱ شماره‌گذاری می‌شوند
+        if (version < 2) {
+          if (profile.invoiceStart === 1001 || profile.invoiceStart === 10) {
+            profile.invoiceStart = 1;
+          }
+          const invoices = Array.isArray(p.invoices) ? [...p.invoices] : [];
+          invoices.sort((a, b) => (a?.createdAt ?? 0) - (b?.createdAt ?? 0));
+          invoices.forEach((inv, idx) => {
+            if (inv) inv.number = String(idx + 1);
+          });
+          p.invoices = invoices;
+        }
+        return { ...p, profile } as FroshState;
       },
       onRehydrateStorage: () => (state, error) => {
         // حتی در صورت خطا در بازیابی، برنامه باید وارد شود
