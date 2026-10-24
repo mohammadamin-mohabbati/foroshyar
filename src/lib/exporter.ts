@@ -2,7 +2,13 @@
 
 /* تولید و اشتراک‌گذاری فاکتور: PNG / JPG / PDF
    - اندروید (Capacitor): ذخیره در کش + Share Plugin → منوی اشتراک‌گذاری سیستم
-   - وب: Web Share API، و در نبود پشتیبانی، دانلود مستقیم */
+   - وب: Web Share API، و در نبود پشتیبانی، دانلود مستقیم
+
+   نکات مهم:
+   - هنگام اشتراک فایل، text ارسال نمی‌شود (بعضی اپ‌ها مثل واتساپ/تلگرام با وجود
+     text، فایل را نادیده می‌گیرند و فقط متن می‌رسد)
+   - بستن پنجره اشتراک توسط کاربر = cancelled، نه خطا
+   - scale 3 برای کیفیت مناسب روی گوشی‌های پرتراکم */
 
 import html2canvas from "html2canvas-pro";
 import { jsPDF } from "jspdf";
@@ -19,7 +25,7 @@ async function renderCanvas(el: HTMLElement): Promise<HTMLCanvasElement> {
     } catch (_) {}
   }
   return html2canvas(el, {
-    scale: 2,
+    scale: 3,
     backgroundColor: "#ffffff",
     useCORS: true,
     logging: false,
@@ -49,6 +55,60 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+/* ساخت صفحات PDF از روی canvas — با حاشیه استاندارد و پشتیبانی چندصفحه‌ای */
+function buildPdf(canvas: HTMLCanvasElement, name: string): Blob {
+  const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  pdf.setProperties({ title: name });
+
+  const margin = 8;
+  const pageW = 210 - margin * 2; // عرض مفید A4
+  const pageH = 297 - margin * 2; // ارتفاع مفید A4
+  const mmPerPx = pageW / canvas.width;
+  const fullImgH = canvas.height * mmPerPx;
+  const data = canvas.toDataURL("image/jpeg", 0.95);
+
+  if (fullImgH <= pageH) {
+    pdf.addImage(data, "JPEG", margin, margin, pageW, fullImgH);
+    return pdf.output("blob");
+  }
+
+  // کمی‌بلندتر از یک صفحه؟ با کوچک‌سازی جزئی در همان یک صفحه جا بده
+  const shrinkW = canvas.width * pageH / canvas.height;
+  if (shrinkW >= pageW * 0.75) {
+    pdf.addImage(data, "JPEG", (210 - shrinkW) / 2, margin, shrinkW, pageH);
+    return pdf.output("blob");
+  }
+
+  // فاکتور خیلی بلند → برش به چند صفحه‌ی A4
+  const pageHpx = pageH / mmPerPx;
+  let y = 0;
+  let first = true;
+  while (y < canvas.height - 1) {
+    const sliceH = Math.min(pageHpx, canvas.height - y);
+    const slice = document.createElement("canvas");
+    slice.width = canvas.width;
+    slice.height = Math.ceil(sliceH);
+    const ctx = slice.getContext("2d");
+    if (ctx) {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, slice.width, slice.height);
+      ctx.drawImage(canvas, 0, y, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
+    }
+    if (!first) pdf.addPage();
+    pdf.addImage(
+      slice.toDataURL("image/jpeg", 0.95),
+      "JPEG",
+      margin,
+      margin,
+      pageW,
+      sliceH * mmPerPx
+    );
+    first = false;
+    y += sliceH;
+  }
+  return pdf.output("blob");
+}
+
 async function buildBlob(
   el: HTMLElement,
   name: string,
@@ -57,19 +117,7 @@ async function buildBlob(
   const canvas = await renderCanvas(el);
 
   if (format === "pdf") {
-    const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-    const pageW = 210;
-    const pageH = 297;
-    const imgW = pageW;
-    const imgH = (canvas.height * pageW) / canvas.width;
-    const data = canvas.toDataURL("image/jpeg", 0.95);
-    if (imgH <= pageH) {
-      pdf.addImage(data, "JPEG", 0, 0, imgW, imgH);
-    } else {
-      const scaledW = (canvas.width * pageH) / canvas.height;
-      pdf.addImage(data, "JPEG", (pageW - scaledW) / 2, 0, scaledW, pageH);
-    }
-    return { blob: pdf.output("blob"), fileName: `${name}.pdf` };
+    return { blob: buildPdf(canvas, name), fileName: `${name}.pdf` };
   }
 
   const mime = format === "png" ? "image/png" : "image/jpeg";
@@ -95,12 +143,19 @@ async function shareNative(el: HTMLElement, name: string, format: ExportFormat):
     data: base64,
     directory: Directory.Cache,
   });
-  await Share.share({
-    title: name,
-    text: "فاکتور فروش — فروش‌یار",
-    url: saved.uri,
-    dialogTitle: "اشتراک‌گذاری فاکتور",
-  });
+  try {
+    // بدون text — ارسال هم‌زمان متن و فایل باعث می‌شود بعضی اپ‌ها فایل را جا بیندازند
+    await Share.share({
+      title: name,
+      url: saved.uri,
+      dialogTitle: "اشتراک‌گذاری فاکتور",
+    });
+  } catch (e) {
+    // بستن پنجره‌ی اشتراک توسط کاربر خطا نیست
+    const msg = e instanceof Error ? e.message : String(e ?? "");
+    if (/cancel/i.test(msg)) return "cancelled";
+    throw e;
+  }
   return "shared";
 }
 
@@ -127,7 +182,6 @@ export async function shareInvoice(
       await nav.share({
         files: [file],
         title: name,
-        text: "فاکتور فروش",
       });
       return "shared";
     } catch (e) {

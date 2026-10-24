@@ -60,7 +60,8 @@ export function InvoicePreview({
     );
   }
 
-  const fileBase = `فاکتور-${invoice.number || invoice.id.slice(0, 6)}`;
+  // نام فایل انگلیسی تا در همه‌ی اپ‌ها (جیمیل، واتساپ و…) سالم بماند
+  const fileBase = `ForoshYar-Invoice-${invoice.number || invoice.id.slice(0, 6)}`;
 
   async function runShare(format: ExportFormat) {
     if (!paperRef.current || busy) return;
