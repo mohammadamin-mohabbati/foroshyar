@@ -1,5 +1,5 @@
 /* فروش‌یار — سرویس‌ورکر آفلاین */
-const CACHE = "froshyar-v1";
+const CACHE = "froshyar-v2";
 
 self.addEventListener("install", () => {
   self.skipWaiting();

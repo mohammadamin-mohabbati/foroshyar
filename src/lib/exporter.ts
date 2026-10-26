@@ -18,17 +18,90 @@ import { Share } from "@capacitor/share";
 
 export type ExportFormat = "png" | "jpg" | "pdf";
 
+/* ------------------------------------------------------------------ */
+/* CSS و فونت‌های صفحه به‌صورت درون‌خطی برای کلون html2canvas
+   روی بعضی WebViewهای اندروید، بارگیری دوباره‌ی CSS/فونت داخل iframeِ
+   کلون (که از مسیر سرویس‌ورکر می‌گذرد) شکست می‌خورد و خروجی کاملاً
+   بی‌استایل می‌شود. با سریال‌سازی CSS و تبدیل فونت‌ها به data URL،
+   کلون بدون هیچ درخواست شبکه‌ای دقیقاً همان ظاهر صفحه را می‌گیرد.  */
+
+let exportCssCache: string | null = null;
+
+async function fetchAsDataUrl(absUrl: string): Promise<string | null> {
+  try {
+    const res = await fetch(absUrl);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    return await new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || "") || null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch (_) {
+    return null;
+  }
+}
+
+async function buildExportCss(): Promise<string> {
+  if (exportCssCache !== null) return exportCssCache;
+
+  // ۱) سریال‌سازی همه استایل‌شیت‌های same-origin
+  let css = "";
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      for (const rule of Array.from(sheet.cssRules)) css += rule.cssText + "\n";
+    } catch (_) {
+      /* استایل cross-origin قابل خواندن نیست — رد شود */
+    }
+  }
+
+  // ۲) جایگزینی فایل‌های فونت با data URL
+  const urlRe = /url\((['"]?)([^'")]+?\.(?:woff2|woff|ttf|otf)(?:\?[^'")]*?)?)\1\)/gi;
+  const fontUrls = new Set<string>();
+  let m: RegExpExecArray | null;
+  while ((m = urlRe.exec(css)) !== null) {
+    if (!m[2].startsWith("data:")) fontUrls.add(m[2]);
+  }
+  for (const u of fontUrls) {
+    try {
+      const abs = new URL(u, document.baseURI).href;
+      const dataUrl = await fetchAsDataUrl(abs);
+      if (dataUrl) css = css.split(u).join(dataUrl);
+    } catch (_) {}
+  }
+
+  exportCssCache = css;
+  return css;
+}
+
 async function renderCanvas(el: HTMLElement): Promise<HTMLCanvasElement> {
   if (document.fonts?.ready) {
     try {
       await document.fonts.ready;
     } catch (_) {}
   }
+
+  const exportCss = await buildExportCss();
+
   return html2canvas(el, {
     scale: 3,
     backgroundColor: "#ffffff",
     useCORS: true,
     logging: false,
+    onclone: async (doc: Document) => {
+      if (exportCss) {
+        // حذف <link> ها تا هیچ درخواستی از داخل iframe زده نشود
+        doc.querySelectorAll('link[rel="stylesheet"]').forEach((l) => l.remove());
+        const style = doc.createElement("style");
+        style.textContent = exportCss;
+        doc.head.appendChild(style);
+        // منتظر بارگیری فونت‌های data URL در کلون بمانیم
+        try {
+          await doc.fonts?.ready;
+        } catch (_) {}
+      }
+    },
   });
 }
 
