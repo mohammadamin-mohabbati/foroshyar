@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Toaster } from "sonner";
+import { Capacitor } from "@capacitor/core";
 import { useStore } from "@/lib/store";
 import { useAndroidBack } from "@/hooks/use-android-back";
 import { Splash } from "@/components/froshyar/splash";
@@ -56,6 +57,11 @@ export default function Page() {
 
   useEffect(() => {
     const t = setTimeout(() => setSplash(false), 2200);
+    // پرچم بوت سالم برای watchdog داخل index.html
+    try {
+      (window as unknown as { __FY_BOOTED?: boolean }).__FY_BOOTED = true;
+      sessionStorage.removeItem("__fy_recovered");
+    } catch (_) {}
     return () => clearTimeout(t);
   }, []);
 
@@ -77,8 +83,26 @@ export default function Page() {
     }
   }, [hydrated, profile.theme, profile.dark]);
 
-  // ثبت سرویس‌ورکر فقط در نسخه نهایی (آفلاین کامل)
+  // سرویس‌ورکر فقط در وب (PWA) ثبت می‌شود. در APK اندروید فایل‌ها از
+  // حافظه دستگاه خوانده می‌شوند و سرویس‌ورکرِ نسخه‌های قبلی می‌توانست
+  // HTML قدیمی را از کش سرو کند و برنامه را روی اسپلش گیر بیندازد —
+  // پس در نسخه اندرویدی حذف و کش‌ها پاک می‌شوند.
   useEffect(() => {
+    if (Capacitor.isNativePlatform()) {
+      const sw = navigator.serviceWorker;
+      if (sw?.getRegistrations) {
+        sw.getRegistrations()
+          .then((rs) => rs.forEach((r) => r.unregister()))
+          .catch(() => {});
+      }
+      if ("caches" in window) {
+        caches
+          .keys()
+          .then((ks) => ks.forEach((k) => caches.delete(k)))
+          .catch(() => {});
+      }
+      return;
+    }
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }

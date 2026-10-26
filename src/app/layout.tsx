@@ -36,7 +36,18 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="fa" dir="rtl" suppressHydrationWarning>
-      <body className="antialiased bg-background text-foreground">{children}</body>
+      <body className="antialiased bg-background text-foreground">
+        {/* سگ بوت: اگر جاوااسکریپت تا ۶ ثانیه بالا نیامد (مثلاً کش معیوب
+            سرویس‌ورکر نسخه‌های قبلی)، یک‌بار سرویس‌ورکر و کش‌ها پاک و
+            صفحه رفرش می‌شود؛ محافظ sessionStorage جلوی حلقه بی‌پایان را می‌گیرد */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              '(function(){try{setTimeout(function(){if(window.__FY_BOOTED)return;try{if(sessionStorage.getItem("__fy_recovered")==="1")return;sessionStorage.setItem("__fy_recovered","1");}catch(e){return;}try{if(navigator.serviceWorker){navigator.serviceWorker.getRegistrations().then(function(r){r.forEach(function(x){x.unregister();});}).catch(function(){});}}catch(e){}try{if(window.caches&&caches.keys){caches.keys().then(function(k){k.forEach(function(x){caches.delete(x);});}).catch(function(){});}}catch(e){}location.reload();},6000);}catch(e){}});',
+          }}
+        />
+        {children}
+      </body>
     </html>
   );
 }
