@@ -70,3 +70,7 @@ android/app/build/
 android/capacitor-cordova-android-plugins/build/
 android/local.properties
 *.keystore.b64
+
+# فایل‌های داخلی سندباکس — نباید به گیت‌هاب بروند
+.zscripts/
+src/app/api/
