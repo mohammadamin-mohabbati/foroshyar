@@ -4,7 +4,6 @@
 
 import { useMemo, useState } from "react";
 import {
-  Minus,
   Package,
   Plus,
   Search,
@@ -32,7 +31,7 @@ import {
   type InvoiceStatus,
 } from "@/lib/store";
 import { faDate, faMoney, faNum, toFa } from "@/lib/persian";
-import { MoneyInput, ScreenHeader, TypeBadge } from "./ui-bits";
+import { MoneyInput, QtyInput, ScreenHeader, TypeBadge } from "./ui-bits";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -322,27 +321,12 @@ export function InvoiceEditor({
                       <p className="text-[10px] text-muted-foreground">{toFa(it.unit)}</p>
                     </div>
                     <div className="flex w-24 shrink-0 flex-col items-center gap-1">
-                      <div className="flex items-center rounded-lg border">
-                        <button
-                          type="button"
-                          aria-label="کاهش تعداد"
-                          onClick={() => setQty(it.id, it.qty - 1)}
-                          className="flex h-6 w-6 items-center justify-center rounded-r-lg text-muted-foreground hover:bg-accent"
-                        >
-                          <Minus className="h-3 w-3" />
-                        </button>
-                        <span className="w-7 text-center text-xs font-bold tabular-nums">
-                          {faNum(it.qty)}
-                        </span>
-                        <button
-                          type="button"
-                          aria-label="افزایش تعداد"
-                          onClick={() => setQty(it.id, it.qty + 1)}
-                          className="flex h-6 w-6 items-center justify-center rounded-l-lg text-muted-foreground hover:bg-accent"
-                        >
-                          <Plus className="h-3 w-3" />
-                        </button>
-                      </div>
+                      <QtyInput
+                        value={it.qty}
+                        onChange={(n) => setQty(it.id, n)}
+                        ariaLabel={`تعداد ${it.name}`}
+                        className="h-6 w-11 rounded-md text-xs"
+                      />
                       <MoneyInput
                         value={it.price}
                         onChange={(n) => setPrice(it.id, n)}
@@ -560,28 +544,13 @@ export function InvoiceEditor({
               />
             </div>
             <div className="space-y-1.5">
-              <Label>تعداد</Label>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setMQty((q) => Math.max(1, q - 1))}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl border text-muted-foreground"
-                  aria-label="کاهش"
-                >
-                  <Minus className="h-4 w-4" />
-                </button>
-                <span className="w-12 text-center text-base font-extrabold tabular-nums">
-                  {faNum(mQty)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setMQty((q) => Math.min(9999, q + 1))}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl border text-muted-foreground"
-                  aria-label="افزایش"
-                >
-                  <Plus className="h-4 w-4" />
-                </button>
-              </div>
+              <Label htmlFor="m-qty">تعداد</Label>
+              <QtyInput
+                value={mQty}
+                onChange={setMQty}
+                ariaLabel="تعداد"
+                className="h-11 w-full rounded-xl text-base"
+              />
             </div>
             <Button onClick={addManual} className="h-11 w-full rounded-xl font-bold">
               افزودن به فاکتور

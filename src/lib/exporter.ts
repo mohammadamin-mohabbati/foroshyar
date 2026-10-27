@@ -15,8 +15,42 @@ import { jsPDF } from "jspdf";
 import { Capacitor } from "@capacitor/core";
 import { Filesystem, Directory } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
+import type { ExportOrientation } from "@/lib/store";
 
 export type ExportFormat = "png" | "jpg" | "pdf";
+
+/* عرض برگه خروجی (معادل A4 با ۹۶dpi)
+   کاغذ فاکتور هنگام خروجی با این عرض رندر می‌شود تا برگه‌های بزرگ‌تر
+   و حرفه‌ای‌تر ساخته شود و محتوای بیشتری در هر صفحه جا بگیرد
+   (فاکتور ۶ قلمی به‌جای ۲-۳ صفحه در یک صفحه A4 جا می‌شود) */
+const EXPORT_WIDTH: Record<ExportOrientation, number> = {
+  portrait: 794,
+  landscape: 1123,
+};
+
+/* کپی ناخوانی از کاغذ در صحنه‌ای خارج از دید با عرض دلخواه —
+   طرح و استایل عیناً همان است، فقط عریض‌تر؛ بدون هیچ تغییری در پیش‌نمایش */
+function stageExportClone(
+  el: HTMLElement,
+  width: number
+): { node: HTMLElement; cleanup: () => void } {
+  const stage = document.createElement("div");
+  stage.setAttribute("aria-hidden", "true");
+  stage.style.cssText =
+    "position:absolute;left:-10000px;top:0;background:#ffffff;";
+  stage.style.width = `${width}px`;
+  const clone = el.cloneNode(true) as HTMLElement;
+  clone.style.width = `${width}px`;
+  clone.style.margin = "0";
+  stage.appendChild(clone);
+  document.body.appendChild(stage);
+  return {
+    node: clone,
+    cleanup: () => {
+      stage.remove();
+    },
+  };
+}
 
 /* ------------------------------------------------------------------ */
 /* CSS و فونت‌های صفحه به‌صورت درون‌خطی برای کلون html2canvas
@@ -129,13 +163,19 @@ function blobToBase64(blob: Blob): Promise<string> {
 }
 
 /* ساخت صفحات PDF از روی canvas — با حاشیه استاندارد و پشتیبانی چندصفحه‌ای */
-function buildPdf(canvas: HTMLCanvasElement, name: string): Blob {
-  const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+function buildPdf(
+  canvas: HTMLCanvasElement,
+  name: string,
+  orientation: ExportOrientation = "portrait"
+): Blob {
+  const pdf = new jsPDF({ orientation, unit: "mm", format: "a4" });
   pdf.setProperties({ title: name });
 
+  const pageWmm = orientation === "landscape" ? 297 : 210;
+  const pageHmm = orientation === "landscape" ? 210 : 297;
   const margin = 8;
-  const pageW = 210 - margin * 2; // عرض مفید A4
-  const pageH = 297 - margin * 2; // ارتفاع مفید A4
+  const pageW = pageWmm - margin * 2; // عرض مفید صفحه
+  const pageH = pageHmm - margin * 2; // ارتفاع مفید صفحه
   const mmPerPx = pageW / canvas.width;
   const fullImgH = canvas.height * mmPerPx;
   const data = canvas.toDataURL("image/jpeg", 0.95);
@@ -148,7 +188,7 @@ function buildPdf(canvas: HTMLCanvasElement, name: string): Blob {
   // کمی‌بلندتر از یک صفحه؟ با کوچک‌سازی جزئی در همان یک صفحه جا بده
   const shrinkW = canvas.width * pageH / canvas.height;
   if (shrinkW >= pageW * 0.75) {
-    pdf.addImage(data, "JPEG", (210 - shrinkW) / 2, margin, shrinkW, pageH);
+    pdf.addImage(data, "JPEG", (pageWmm - shrinkW) / 2, margin, shrinkW, pageH);
     return pdf.output("blob");
   }
 
@@ -185,31 +225,48 @@ function buildPdf(canvas: HTMLCanvasElement, name: string): Blob {
 async function buildBlob(
   el: HTMLElement,
   name: string,
-  format: ExportFormat
+  format: ExportFormat,
+  orientation: ExportOrientation = "portrait"
 ): Promise<{ blob: Blob; fileName: string }> {
-  const canvas = await renderCanvas(el);
+  // کاغذ با عرض واقعی A4 (یا A4 افقی) رندر می‌شود — برگه بزرگ‌تر و صفحات کمتر
+  const { node, cleanup } = stageExportClone(el, EXPORT_WIDTH[orientation] || 794);
+  try {
+    // دو فریم صبر تا چیدمان کلون کامل جا بیفتد
+    await new Promise((r) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => r(null)))
+    );
+    const canvas = await renderCanvas(node);
 
-  if (format === "pdf") {
-    return { blob: buildPdf(canvas, name), fileName: `${name}.pdf` };
+    if (format === "pdf") {
+      return { blob: buildPdf(canvas, name, orientation), fileName: `${name}.pdf` };
+    }
+
+    const mime = format === "png" ? "image/png" : "image/jpeg";
+    const blob = await canvasToBlob(canvas, mime, 0.95);
+    return { blob, fileName: `${name}.${format}` };
+  } finally {
+    cleanup();
   }
-
-  const mime = format === "png" ? "image/png" : "image/jpeg";
-  const blob = await canvasToBlob(canvas, mime, 0.95);
-  return { blob, fileName: `${name}.${format}` };
 }
 
 async function buildFile(
   el: HTMLElement,
   name: string,
-  format: ExportFormat
+  format: ExportFormat,
+  orientation: ExportOrientation = "portrait"
 ): Promise<File> {
-  const { blob, fileName } = await buildBlob(el, name, format);
+  const { blob, fileName } = await buildBlob(el, name, format, orientation);
   return new File([blob], fileName, { type: blob.type || "application/octet-stream" });
 }
 
 /** اشتراک‌گذاری بومی اندروید از طریق پلاگین Share */
-async function shareNative(el: HTMLElement, name: string, format: ExportFormat): Promise<ExportResult> {
-  const { blob, fileName } = await buildBlob(el, name, format);
+async function shareNative(
+  el: HTMLElement,
+  name: string,
+  format: ExportFormat,
+  orientation: ExportOrientation
+): Promise<ExportResult> {
+  const { blob, fileName } = await buildBlob(el, name, format, orientation);
   const base64 = await blobToBase64(blob);
   const saved = await Filesystem.writeFile({
     path: fileName,
@@ -238,14 +295,15 @@ export type ExportResult = "shared" | "downloaded" | "cancelled";
 export async function shareInvoice(
   el: HTMLElement,
   name: string,
-  format: ExportFormat
+  format: ExportFormat,
+  orientation: ExportOrientation = "portrait"
 ): Promise<ExportResult> {
   // اندروید/iOS بومی: منوی اشتراک‌گذاری سیستم با پلاگین Capacitor
   if (Capacitor.isNativePlatform()) {
-    return shareNative(el, name, format);
+    return shareNative(el, name, format, orientation);
   }
 
-  const file = await buildFile(el, name, format);
+  const file = await buildFile(el, name, format, orientation);
   const nav = navigator as Navigator & {
     canShare?: (data: ShareData) => boolean;
   };
@@ -270,9 +328,10 @@ export async function shareInvoice(
 export async function downloadInvoice(
   el: HTMLElement,
   name: string,
-  format: ExportFormat
+  format: ExportFormat,
+  orientation: ExportOrientation = "portrait"
 ): Promise<ExportResult> {
-  const file = await buildFile(el, name, format);
+  const file = await buildFile(el, name, format, orientation);
   downloadFile(file);
   return "downloaded";
 }

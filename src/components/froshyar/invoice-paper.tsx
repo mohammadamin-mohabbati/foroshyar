@@ -249,10 +249,13 @@ export const InvoicePaper = forwardRef<HTMLDivElement, { invoice: Invoice }>(
           </div>
         </div>
 
-        {/* پانویس */}
+        {/* پانویس — با متن دلخواه کاربر (در صورت پر بودن در تنظیمات) */}
         <div className="border-t border-dashed border-[#DCE5E2] px-5 py-3 text-center text-[10px] text-[#64748B]">
           با تشکر از اعتماد شما —{" "}
           <span className="font-bold text-[var(--deep)]">{profile.businessName}</span>
+          {(profile.footerNote || "").trim() && (
+            <span className="text-[#475569]"> — {(profile.footerNote || "").trim()}</span>
+          )}
         </div>
         <div className="h-2 bg-gradient-to-l from-[var(--deep)] to-[var(--brand)]" />
       </div>

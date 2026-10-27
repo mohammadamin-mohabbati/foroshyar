@@ -50,6 +50,7 @@ export function InvoicePreview({
   const [shareOpen, setShareOpen] = useState(false);
   const [busy, setBusy] = useState<ExportFormat | null>(null);
   const invoice = useStore((s) => s.invoices.find((i) => i.id === invoiceId));
+  const orientation = useStore((s) => s.profile.exportOrientation) || "portrait";
 
   if (!invoice) {
     return (
@@ -68,7 +69,7 @@ export function InvoicePreview({
     setBusy(format);
     setShareOpen(false);
     try {
-      const result = await shareInvoice(paperRef.current, fileBase, format);
+      const result = await shareInvoice(paperRef.current, fileBase, format, orientation);
       if (result === "shared") {
         toast.success("پنجره اشتراک‌گذاری باز شد");
       } else if (result === "downloaded") {
@@ -85,7 +86,7 @@ export function InvoicePreview({
     if (!paperRef.current || busy) return;
     setBusy(format);
     try {
-      await downloadInvoice(paperRef.current, fileBase, format);
+      await downloadInvoice(paperRef.current, fileBase, format, orientation);
       toast.success("فاکتور روی دستگاه ذخیره شد");
     } catch {
       toast.error("خطا در ذخیره فاکتور");

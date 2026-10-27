@@ -270,6 +270,44 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
                 className="h-9 w-24 rounded-lg bg-muted/40 text-left"
               />
             </div>
+
+            <Field label="متن دلخواه پایین فاکتور (اختیاری)">
+              <Input
+                value={profile.footerNote || ""}
+                onChange={(e) => updateProfile({ footerNote: e.target.value })}
+                className="h-11 rounded-xl bg-muted/40"
+                placeholder="مثلاً: با تشکر، منتظر دیدار بعدی شما هستیم"
+              />
+              <p className="text-[10.5px] leading-5 text-muted-foreground">
+                کنار متن تشکر پایین فاکتور نمایش داده می‌شود؛ اگر خالی بماند چیزی اضافه نمی‌شود
+              </p>
+            </Field>
+
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <Label className="text-xs font-bold">جهت برگه خروجی</Label>
+                <p className="text-[11px] text-muted-foreground">
+                  در خروجی PNG ،JPG و PDF اعمال می‌شود
+                </p>
+              </div>
+              <div className="flex overflow-hidden rounded-lg border">
+                {(["portrait", "landscape"] as const).map((o) => (
+                  <button
+                    key={o}
+                    type="button"
+                    onClick={() => updateProfile({ exportOrientation: o })}
+                    className={cn(
+                      "px-5 py-2 text-xs font-bold transition-colors",
+                      (profile.exportOrientation || "portrait") === o
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-card text-muted-foreground"
+                    )}
+                  >
+                    {o === "portrait" ? "عمودی" : "افقی"}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </section>
 

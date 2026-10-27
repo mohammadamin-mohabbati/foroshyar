@@ -2,7 +2,7 @@
 
 /* اجزای مشترک رابط کاربری فروش‌یار */
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Camera, ChevronRight, ImageIcon, Trash2, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -232,6 +232,56 @@ export function MoneyInput({
       }}
       className={cn(
         "h-10 w-full rounded-xl border border-input bg-transparent px-3 text-sm text-left tabular-nums outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring disabled:opacity-50",
+        className
+      )}
+    />
+  );
+}
+
+/* ---------- ورودی تعداد با کیبرد عددی ---------- */
+/* به‌جای دکمه‌های + و − ، عدد مستقیم تایپ می‌شود؛
+   ارقام فارسی/عربی/انگلیسی پذیرفته می‌شوند و خالی گذاشتن = برگشت به ۱ */
+export function QtyInput({
+  value,
+  onChange,
+  className,
+  ariaLabel,
+}: {
+  value: number;
+  onChange: (n: number) => void;
+  className?: string;
+  ariaLabel?: string;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = toFa(draft !== null ? draft : String(value));
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      dir="ltr"
+      aria-label={ariaLabel}
+      value={shown}
+      onChange={(e) => {
+        let digits = e.target.value.replace(/[^\d۰-۹٠-٩]/g, "");
+        digits = digits.replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
+        digits = digits.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+        let n = parseInt(digits === "" ? "0" : digits, 10);
+        if (!isNaN(n) && n > 9999) {
+          n = 9999;
+          digits = "9999";
+        }
+        setDraft(digits);
+        if (!isNaN(n) && n >= 1) onChange(n);
+      }}
+      onBlur={() => {
+        if (draft !== null) {
+          const n = parseInt(draft || "0", 10);
+          onChange(isNaN(n) || n < 1 ? 1 : n);
+        }
+        setDraft(null);
+      }}
+      className={cn(
+        "border-input bg-muted/60 text-center font-bold tabular-nums outline-none transition-colors focus-visible:border-ring",
         className
       )}
     />

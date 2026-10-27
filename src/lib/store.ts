@@ -15,6 +15,7 @@ export type Currency = "toman" | "rial";
 export type ProductType = "goods" | "service";
 export type InvoiceStatus = "paid" | "pending";
 export type DiscountType = "percent" | "amount";
+export type ExportOrientation = "portrait" | "landscape";
 
 export interface Profile {
   name: string;
@@ -34,6 +35,8 @@ export interface Profile {
   taxEnabled: boolean;
   taxRate: number;
   invoiceStart: number;
+  footerNote: string; // متن دلخواه کنار متن تشکر پایین فاکتور — خالی = نمایش داده نشود
+  exportOrientation: ExportOrientation; // جهت برگه خروجی PNG/JPG/PDF
   theme: ThemeId;
   dark: boolean;
   onboarded: boolean;
@@ -103,6 +106,8 @@ export const defaultProfile: Profile = {
   taxEnabled: false,
   taxRate: 10,
   invoiceStart: 1,
+  footerNote: "",
+  exportOrientation: "portrait",
   theme: "green",
   dark: false,
   onboarded: false,
@@ -219,7 +224,7 @@ export const useStore = create<FroshState>()(
     }),
     {
       name: "froshyar-v1",
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => safeLocalStorage),
       // مهاجرت داده‌های قدیمی — فیلدهای جدید با مقدار پیش‌فرض پر می‌شوند
       migrate: (persisted, version) => {
@@ -238,6 +243,13 @@ export const useStore = create<FroshState>()(
             if (inv) inv.number = String(idx + 1);
           });
           p.invoices = invoices;
+        }
+        // نسخه ۳ — متن دلخواه پانویس و جهت خروجی
+        if (version < 3) {
+          if (typeof profile.footerNote !== "string") profile.footerNote = "";
+          if (profile.exportOrientation !== "portrait" && profile.exportOrientation !== "landscape") {
+            profile.exportOrientation = "portrait";
+          }
         }
         return { ...p, profile } as FroshState;
       },
