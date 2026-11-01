@@ -2,7 +2,7 @@
 
 /* صدور و ویرایش فاکتور */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Package,
   Plus,
@@ -26,6 +26,7 @@ import {
   nextInvoiceNumber,
   useStore,
   type DiscountType,
+  type EditorDraft,
   type Invoice,
   type InvoiceItem,
   type InvoiceStatus,
@@ -49,26 +50,65 @@ export function InvoiceEditor({
   const customers = useStore((s) => s.customers);
   const profile = useStore((s) => s.profile);
   const saveInvoice = useStore((s) => s.saveInvoice);
+  const setEditorDraft = useStore((s) => s.setEditorDraft);
 
   const existing = useMemo(
     () => (editId ? invoices.find((i) => i.id === editId) ?? null : null),
     [editId, invoices]
   );
 
-  const [number, setNumber] = useState(() =>
-    existing ? existing.number : String(nextInvoiceNumber(useStore.getState()))
+  /* پیش‌نویس نیمه‌کاره (ذخیره‌ی خودکار) — فقط برای صدور جدید، یک‌بار در شروع خوانده می‌شود
+     تا وقتی کاربر وسط کار برگشت (مشتری آمد، اپ بسته شد)، داده‌ها پرپره نشود */
+  const [restored] = useState<EditorDraft | null>(() =>
+    existing ? null : useStore.getState().editorDraft
   );
-  const [customerName, setCustomerName] = useState(existing?.customerName ?? "");
-  const [customerPhone, setCustomerPhone] = useState(existing?.customerPhone ?? "");
-  const [note, setNote] = useState(existing?.note ?? "");
-  const [items, setItems] = useState<InvoiceItem[]>(existing?.items ?? []);
+
+  const [number, setNumber] = useState(() => {
+    if (existing) return existing.number;
+    if (restored?.number) {
+      const dup = useStore
+        .getState()
+        .invoices.some((i) => i.number === restored.number);
+      if (!dup) return restored.number;
+    }
+    return String(nextInvoiceNumber(useStore.getState()));
+  });
+  const [customerName, setCustomerName] = useState(
+    existing?.customerName ?? restored?.customerName ?? ""
+  );
+  const [customerPhone, setCustomerPhone] = useState(
+    existing?.customerPhone ?? restored?.customerPhone ?? ""
+  );
+  const [note, setNote] = useState(existing?.note ?? restored?.note ?? "");
+  const [items, setItems] = useState<InvoiceItem[]>(
+    existing?.items ?? restored?.items ?? []
+  );
   const [discountType, setDiscountType] = useState<DiscountType>(
-    existing?.discountType ?? "percent"
+    existing?.discountType ?? restored?.discountType ?? "percent"
   );
-  const [discountValue, setDiscountValue] = useState(existing?.discountValue ?? 0);
-  const [taxEnabled, setTaxEnabled] = useState(existing?.taxEnabled ?? profile.taxEnabled);
-  const [taxRate, setTaxRate] = useState(existing?.taxRate ?? profile.taxRate);
-  const [status, setStatus] = useState<InvoiceStatus>(existing?.status ?? "pending");
+  const [discountValue, setDiscountValue] = useState(
+    existing?.discountValue ?? restored?.discountValue ?? 0
+  );
+  const [taxEnabled, setTaxEnabled] = useState(
+    existing?.taxEnabled ?? restored?.taxEnabled ?? profile.taxEnabled
+  );
+  const [taxRate, setTaxRate] = useState(
+    existing?.taxRate ?? restored?.taxRate ?? profile.taxRate
+  );
+  const [status, setStatus] = useState<InvoiceStatus>(
+    existing?.status ?? restored?.status ?? "pending"
+  );
+
+  /* اعلام بازیابی — یک‌بار */
+  useEffect(() => {
+    if (!restored) return;
+    const hasContent =
+      restored.items.length > 0 ||
+      restored.customerName.trim() ||
+      restored.customerPhone.trim() ||
+      restored.note.trim();
+    if (hasContent) toast.info("پیش‌نویس نیمه‌کاره شما بازیابی شد");
+  }, []);
 
   const [search, setSearch] = useState("");
   const [manualOpen, setManualOpen] = useState(false);
@@ -144,8 +184,9 @@ export function InvoiceEditor({
   }
 
   function setQty(id: string, qty: number) {
+    // بدون سقف تعداد — برای فروش کالاهای ریز (مثلاً ۵۰٬۰۰۰ عدد)
     setItems((prev) =>
-      prev.map((it) => (it.id === id ? { ...it, qty: Math.max(1, Math.min(9999, qty)) } : it))
+      prev.map((it) => (it.id === id ? { ...it, qty: Math.max(1, qty) } : it))
     );
   }
 
@@ -156,6 +197,50 @@ export function InvoiceEditor({
   function removeItem(id: string) {
     setItems((prev) => prev.filter((it) => it.id !== id));
   }
+
+  /* ذخیره‌ی خودکار پیش‌نویس — ۴۰۰ms بعد از آخرین تغییر؛
+     فرم خالی پاک می‌شود تا پیش‌نویس بی‌مصرف باقی نماند */
+  useEffect(() => {
+    if (existing) return; // ویرایش فاکتور موجود — دست به پیش‌نویس صدور جدید نمی‌زند
+    const t = setTimeout(() => {
+      const empty =
+        items.length === 0 &&
+        !customerName.trim() &&
+        !customerPhone.trim() &&
+        !note.trim();
+      setEditorDraft(
+        empty
+          ? null
+          : {
+              number,
+              customerName,
+              customerPhone,
+              note,
+              items,
+              discountType,
+              discountValue,
+              taxEnabled,
+              taxRate,
+              status,
+              savedAt: Date.now(),
+            }
+      );
+    }, 400);
+    return () => clearTimeout(t);
+  }, [
+    existing,
+    number,
+    customerName,
+    customerPhone,
+    note,
+    items,
+    discountType,
+    discountValue,
+    taxEnabled,
+    taxRate,
+    status,
+    setEditorDraft,
+  ]);
 
   function save(asStatus: InvoiceStatus, goPreview: boolean) {
     if (items.length === 0) {
@@ -188,6 +273,7 @@ export function InvoiceEditor({
       createdAt: existing?.createdAt ?? Date.now(),
     };
     saveInvoice(inv);
+    setEditorDraft(null); // پیش‌نویس نیمه‌کاره دیگر لازم نیست
     toast.success(goPreview ? "فاکتور صادر شد" : "پیش‌نویس ذخیره شد");
     onSaved(inv.id, goPreview);
   }
@@ -236,12 +322,19 @@ export function InvoiceEditor({
             </div>
             <Input
               value={customerPhone}
-              onChange={(e) => setCustomerPhone(e.target.value.replace(/[^\d]/g, ""))}
+              onChange={(e) =>
+                setCustomerPhone(e.target.value.replace(/[^\d]/g, "").slice(0, 11))
+              }
               placeholder="شماره تماس مشتری (اختیاری)"
               inputMode="tel"
               dir="ltr"
+              maxLength={11}
+              aria-label="شماره تماس مشتری — حداکثر ۱۱ رقم"
               className="h-11 rounded-xl bg-muted/40 text-left"
             />
+            <p className="text-[10.5px] text-muted-foreground">
+              حداکثر ۱۱ رقم — اگر پر کنید روی فاکتور چاپ می‌شود
+            </p>
             <Textarea
               value={note}
               onChange={(e) => setNote(e.target.value)}

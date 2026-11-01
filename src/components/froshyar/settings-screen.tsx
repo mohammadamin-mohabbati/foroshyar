@@ -170,6 +170,23 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
                 placeholder="5022291613768470"
               />
             </Field>
+            <Field label="کد ملی (اختیاری)">
+              <Input
+                value={profile.nationalId || ""}
+                onChange={(e) =>
+                  updateProfile({ nationalId: digitsOnly(e.target.value).slice(0, 10) })
+                }
+                inputMode="numeric"
+                dir="ltr"
+                maxLength={10}
+                aria-label="کد ملی — حداکثر ۱۰ رقم"
+                className="h-11 rounded-xl bg-muted/40 text-left"
+                placeholder="0012345678"
+              />
+              <p className="text-[10.5px] text-muted-foreground">
+                برای ثبت چک صیادی — حداکثر ۱۰ رقم
+              </p>
+            </Field>
             <Field label="شماره شبا (IR خودکار اضافه می‌شود)">
               <div
                 dir="ltr"

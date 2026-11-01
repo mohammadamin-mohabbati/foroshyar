@@ -29,7 +29,12 @@ const EXPORT_WIDTH: Record<ExportOrientation, number> = {
 };
 
 /* کپی ناخوانی از کاغذ در صحنه‌ای خارج از دید با عرض دلخواه —
-   طرح و استایل عیناً همان است، فقط عریض‌تر؛ بدون هیچ تغییری در پیش‌نمایش */
+   طرح و استایل عیناً همان است، فقط عریض‌تر؛ بدون هیچ تغییری در پیش‌نمایش
+
+   نکته‌ی مهم فارسی: html2canvas وقتی letter-spacing غیرصفر ببیند، متن را
+   حرف‌به‌حرف می‌کشد و اتصال حروف فارسی از بین می‌رود (مثل «ت‌س‌ت»).
+   پس روی کل کالون letter-spacing به normal قفل می‌شود تا همیشه
+   کلِ کلمه با یک فراخوان رسم شود و اتصال حروف حفظ شود. */
 function stageExportClone(
   el: HTMLElement,
   width: number,
@@ -43,6 +48,12 @@ function stageExportClone(
   const clone = el.cloneNode(true) as HTMLElement;
   clone.style.width = `${width}px`;
   clone.style.margin = "0";
+  clone.style.letterSpacing = "normal";
+  // قفل letter-spacing روی تک‌تک عناصر — اتصال حروف فارسی در خروجی
+  const all = clone.querySelectorAll<HTMLElement>("*");
+  for (let i = 0; i < all.length; i++) {
+    all[i].style.letterSpacing = "normal";
+  }
   // نشانه‌ی جهت برای استایل‌های وابسته به جهت
   clone.dataset.fyExport = orientation;
   stage.appendChild(clone);
@@ -332,6 +343,46 @@ export async function shareInvoice(
   return "downloaded";
 }
 
+/* دانلود بومی اندروید — فایل واقعاً در حافظه‌ی دستگاه ذخیره می‌شود.
+   قبلاً از blob-URL استفاده می‌شد که در WebView اندروید هیچ کاری انجام
+   نمی‌داد (پیام «ذخیره شد» ولی فایلی ذخیره نمی‌شد). الان فایل در
+   پوشه‌ی عمومی Documents/ForoshYar ذخیره می‌شود؛ اگر نوشتن در آن مسدود
+   بود، صفحه‌ی اشتراک‌گذاری باز می‌شود تا کاربر از همان‌جا ذخیره کند. */
+async function saveNativeFile(
+  blob: Blob,
+  fileName: string
+): Promise<"saved" | "fallback-share"> {
+  const base64 = await blobToBase64(blob);
+  try {
+    await Filesystem.writeFile({
+      path: `ForoshYar/${fileName}`,
+      data: base64,
+      directory: Directory.Documents,
+      recursive: true,
+    });
+    return "saved";
+  } catch (_) {
+    // نوشتن در Documents ممکن نشد → کش + صفحه‌ی اشتراک (ذخیره از همان‌جا ممکن است)
+    try {
+      const cached = await Filesystem.writeFile({
+        path: fileName,
+        data: base64,
+        directory: Directory.Cache,
+      });
+      await Share.share({
+        title: fileName,
+        url: cached.uri,
+        dialogTitle: "ذخیره یا اشتراک‌گذاری فاکتور",
+      });
+      return "fallback-share";
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e ?? "");
+      if (/cancel/i.test(msg)) return "fallback-share";
+      throw e;
+    }
+  }
+}
+
 /** دانلود مستقیم روی دستگاه */
 export async function downloadInvoice(
   el: HTMLElement,
@@ -339,6 +390,11 @@ export async function downloadInvoice(
   format: ExportFormat,
   orientation: ExportOrientation = "portrait"
 ): Promise<ExportResult> {
+  if (Capacitor.isNativePlatform()) {
+    const { blob, fileName } = await buildBlob(el, name, format, orientation);
+    await saveNativeFile(blob, fileName);
+    return "downloaded";
+  }
   const file = await buildFile(el, name, format, orientation);
   downloadFile(file);
   return "downloaded";

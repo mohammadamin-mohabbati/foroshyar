@@ -2,7 +2,7 @@
 
 /* پیش‌نمایش فاکتور + اشتراک‌گذاری و دانلود */
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Download,
   FileDown,
@@ -27,6 +27,7 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer";
+import { Capacitor } from "@capacitor/core";
 import {
   downloadInvoice,
   shareInvoice,
@@ -48,10 +49,42 @@ export function InvoicePreview({
   onEdit: (id: string) => void;
 }) {
   const paperRef = useRef<HTMLDivElement>(null);
+  const fitWrapRef = useRef<HTMLDivElement>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [busy, setBusy] = useState<ExportFormat | null>(null);
   const invoice = useStore((s) => s.invoices.find((i) => i.id === invoiceId));
   const orientation = useStore((s) => s.profile.exportOrientation) || "portrait";
+  const isNative = Capacitor.isNativePlatform();
+
+  /* پیش‌نمایش عمودی = عیناً همان برگه خروجی (عرض واقعی A4 = 794px)
+     با مقیاس‌شدن به عرض صفحه — چیزی که می‌بینید دقیقاً همان چیزی است
+     که در خروجی PNG/JPG/PDF چاپ می‌شود */
+  const [fitScale, setFitScale] = useState(1);
+  const [paperH, setPaperH] = useState(0);
+
+  useEffect(() => {
+    if (orientation !== "portrait") return;
+    const wrap = fitWrapRef.current;
+    const paper = paperRef.current;
+    if (!wrap) return;
+    const measure = () => {
+      const w = wrap.clientWidth;
+      if (w > 0) setFitScale(w / 794);
+      if (paper) setPaperH(paper.offsetHeight);
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(wrap);
+    let ro2: ResizeObserver | null = null;
+    if (paper) {
+      ro2 = new ResizeObserver(measure);
+      ro2.observe(paper);
+    }
+    measure();
+    return () => {
+      ro.disconnect();
+      ro2?.disconnect();
+    };
+  }, [orientation, invoice]);
 
   if (!invoice) {
     return (
@@ -88,7 +121,11 @@ export function InvoicePreview({
     setBusy(format);
     try {
       await downloadInvoice(paperRef.current, fileBase, format, orientation);
-      toast.success("فاکتور روی دستگاه ذخیره شد");
+      toast.success(
+        isNative
+          ? "فاکتور در پوشه‌ی Documents/ForoshYar حافظه‌ی دستگاه ذخیره شد"
+          : "فاکتور دانلود شد"
+      );
     } catch {
       toast.error("خطا در ذخیره فاکتور");
     } finally {
@@ -117,7 +154,7 @@ export function InvoicePreview({
       <div
         className={cn(
           "mx-auto w-full px-4 pb-40 pt-4",
-          orientation === "landscape" ? "max-w-6xl" : "max-w-md"
+          orientation === "landscape" ? "max-w-6xl" : "max-w-2xl"
         )
       }>
         {orientation === "landscape" ? (
@@ -132,7 +169,22 @@ export function InvoicePreview({
             </div>
           </div>
         ) : (
-          <InvoicePaper ref={paperRef} invoice={invoice} orientation="portrait" />
+          <div ref={fitWrapRef} className="w-full">
+            <div
+              className="overflow-hidden"
+              style={paperH > 0 && fitScale > 0 ? { height: paperH * fitScale } : undefined}
+            >
+              <div
+                style={{
+                  width: 794,
+                  transform: `scale(${fitScale})`,
+                  transformOrigin: "top right",
+                }}
+              >
+                <InvoicePaper ref={paperRef} invoice={invoice} orientation="portrait" />
+              </div>
+            </div>
+          </div>
         )}
       </div>
 
@@ -172,14 +224,16 @@ export function InvoicePreview({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <Button
-            variant="outline"
-            className="h-12 w-14 rounded-xl p-0"
-            aria-label="چاپ فاکتور"
-            onClick={() => window.print()}
-          >
-            <Printer className="h-5 w-5" />
-          </Button>
+          {!isNative && (
+            <Button
+              variant="outline"
+              className="h-12 w-14 rounded-xl p-0"
+              aria-label="چاپ فاکتور"
+              onClick={() => window.print()}
+            >
+              <Printer className="h-5 w-5" />
+            </Button>
+          )}
         </div>
       </div>
 

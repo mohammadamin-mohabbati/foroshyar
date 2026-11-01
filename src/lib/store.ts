@@ -31,6 +31,7 @@ export interface Profile {
   sheba: string; // شماره شبا
   bankName: string; // نام بانک
   accountHolder: string; // صاحب حساب
+  nationalId: string; // کد ملی — برای ثبت چک صیادی (۱۰ رقم)
   currency: Currency;
   taxEnabled: boolean;
   taxRate: number;
@@ -89,6 +90,22 @@ export interface Totals {
   total: number;
 }
 
+/* پیش‌نویس خودکار فرم صدور فاکتور — تا وقتی کاربر وسط کار برگشت
+   (مشتری آمد، اپ بسته شد، صفحه عوض شد) داده‌ها از دست نرود */
+export interface EditorDraft {
+  number: string;
+  customerName: string;
+  customerPhone: string;
+  note: string;
+  items: InvoiceItem[];
+  discountType: DiscountType;
+  discountValue: number;
+  taxEnabled: boolean;
+  taxRate: number;
+  status: InvoiceStatus;
+  savedAt: number;
+}
+
 export const defaultProfile: Profile = {
   name: "",
   businessName: "",
@@ -103,6 +120,7 @@ export const defaultProfile: Profile = {
   sheba: "",
   bankName: "",
   accountHolder: "",
+  nationalId: "",
   currency: "toman",
   taxEnabled: false,
   taxRate: 10,
@@ -130,6 +148,7 @@ interface FroshState {
   products: Product[];
   customers: Customer[];
   invoices: Invoice[];
+  editorDraft: EditorDraft | null;
   setHydrated: () => void;
   updateProfile: (patch: Partial<Profile>) => void;
   addProduct: (p: Omit<Product, "id" | "createdAt">) => void;
@@ -140,6 +159,7 @@ interface FroshState {
   deleteCustomer: (id: string) => void;
   saveInvoice: (inv: Invoice) => void;
   deleteInvoice: (id: string) => void;
+  setEditorDraft: (d: EditorDraft | null) => void;
   resetAll: () => void;
 }
 
@@ -176,8 +196,11 @@ export const useStore = create<FroshState>()(
       products: [],
       customers: [],
       invoices: [],
+      editorDraft: null,
 
       setHydrated: () => set({ hydrated: true }),
+
+      setEditorDraft: (d) => set({ editorDraft: d }),
 
       updateProfile: (patch) => set((s) => ({ profile: { ...s.profile, ...patch } })),
 
@@ -222,11 +245,11 @@ export const useStore = create<FroshState>()(
         set((s) => ({ invoices: s.invoices.filter((i) => i.id !== id) })),
 
       resetAll: () =>
-        set({ profile: defaultProfile, products: [], customers: [], invoices: [] }),
+        set({ profile: defaultProfile, products: [], customers: [], invoices: [], editorDraft: null }),
     }),
     {
       name: "froshyar-v1",
-      version: 4,
+      version: 5,
       storage: createJSONStorage(() => safeLocalStorage),
       // مهاجرت داده‌های قدیمی — فیلدهای جدید با مقدار پیش‌فرض پر می‌شوند
       migrate: (persisted, version) => {
@@ -258,6 +281,11 @@ export const useStore = create<FroshState>()(
           if (typeof profile.footerThanks !== "string" || !profile.footerThanks.trim()) {
             profile.footerThanks = "با تشکر از اعتماد شما";
           }
+        }
+        // نسخه ۵ — کد ملی (چک صیادی) + پاک‌سازی پیش‌نویس ناسازگار
+        if (version < 5) {
+          if (typeof profile.nationalId !== "string") profile.nationalId = "";
+          delete (p as Partial<FroshState>).editorDraft;
         }
         return { ...p, profile } as FroshState;
       },

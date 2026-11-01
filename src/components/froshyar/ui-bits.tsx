@@ -240,7 +240,8 @@ export function MoneyInput({
 
 /* ---------- ورودی تعداد با کیبرد عددی ---------- */
 /* به‌جای دکمه‌های + و − ، عدد مستقیم تایپ می‌شود؛
-   ارقام فارسی/عربی/انگلیسی پذیرفته می‌شوند و خالی گذاشتن = برگشت به ۱ */
+   ارقام فارسی/عربی/انگلیسی پذیرفته می‌شوند و خالی گذاشتن = برگشت به ۱
+   بدون سقف تعداد — برای فروش کالاهای ریز (مثلاً ۵۰٬۰۰۰ عدد) */
 export function QtyInput({
   value,
   onChange,
@@ -265,11 +266,9 @@ export function QtyInput({
         let digits = e.target.value.replace(/[^\d۰-۹٠-٩]/g, "");
         digits = digits.replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
         digits = digits.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
-        let n = parseInt(digits === "" ? "0" : digits, 10);
-        if (!isNaN(n) && n > 9999) {
-          n = 9999;
-          digits = "9999";
-        }
+        // بدون سقف ۹۹۹۹ — فقط یک محافظ منطقی مقابل عدد نجومی/بی‌نهایت
+        if (digits.length > 8) digits = digits.slice(0, 8);
+        const n = parseInt(digits === "" ? "0" : digits, 10);
         setDraft(digits);
         if (!isNaN(n) && n >= 1) onChange(n);
       }}
