@@ -39,7 +39,8 @@ jobs:
       - name: تعیین شماره نسخه
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          CODE=${{ github.run_number }}
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+          CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
           sed -i "s/versionCode .*/versionCode $CODE/" android/app/build.gradle
           sed -i "s/versionName .*/versionName \"$VERSION\"/" android/app/build.gradle
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
