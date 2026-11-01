@@ -35,6 +35,7 @@ export interface Profile {
   taxEnabled: boolean;
   taxRate: number;
   invoiceStart: number;
+  footerThanks: string; // متن تشکر پای فاکتور — قابل تغییر؛ خالی = خط تشکر نمایش داده نشود
   footerNote: string; // متن دلخواه کنار متن تشکر پایین فاکتور — خالی = نمایش داده نشود
   exportOrientation: ExportOrientation; // جهت برگه خروجی PNG/JPG/PDF
   theme: ThemeId;
@@ -106,6 +107,7 @@ export const defaultProfile: Profile = {
   taxEnabled: false,
   taxRate: 10,
   invoiceStart: 1,
+  footerThanks: "با تشکر از اعتماد شما",
   footerNote: "",
   exportOrientation: "portrait",
   theme: "green",
@@ -224,7 +226,7 @@ export const useStore = create<FroshState>()(
     }),
     {
       name: "froshyar-v1",
-      version: 3,
+      version: 4,
       storage: createJSONStorage(() => safeLocalStorage),
       // مهاجرت داده‌های قدیمی — فیلدهای جدید با مقدار پیش‌فرض پر می‌شوند
       migrate: (persisted, version) => {
@@ -249,6 +251,12 @@ export const useStore = create<FroshState>()(
           if (typeof profile.footerNote !== "string") profile.footerNote = "";
           if (profile.exportOrientation !== "portrait" && profile.exportOrientation !== "landscape") {
             profile.exportOrientation = "portrait";
+          }
+        }
+        // نسخه ۴ — متن تشکر قابل تغییر پای فاکتور
+        if (version < 4) {
+          if (typeof profile.footerThanks !== "string" || !profile.footerThanks.trim()) {
+            profile.footerThanks = "با تشکر از اعتماد شما";
           }
         }
         return { ...p, profile } as FroshState;

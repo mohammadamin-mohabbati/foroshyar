@@ -33,6 +33,7 @@ import {
   type ExportFormat,
 } from "@/lib/exporter";
 import { useStore } from "@/lib/store";
+import { cn } from "@/lib/utils";
 import { ScreenHeader } from "./ui-bits";
 import { InvoicePaper } from "./invoice-paper";
 import { toast } from "sonner";
@@ -113,8 +114,26 @@ export function InvoicePreview({
         }
       />
 
-      <div className="mx-auto w-full max-w-md px-4 pb-40 pt-4">
-        <InvoicePaper ref={paperRef} invoice={invoice} />
+      <div
+        className={cn(
+          "mx-auto w-full px-4 pb-40 pt-4",
+          orientation === "landscape" ? "max-w-6xl" : "max-w-md"
+        )
+      }>
+        {orientation === "landscape" ? (
+          <div className="space-y-2">
+            <p className="flex items-center justify-center gap-1.5 rounded-full bg-tint px-3 py-1 text-center text-[10.5px] font-bold text-[var(--deep)]">
+              حالت افقی — برگه A4 افقی؛ برای دیدن تمام عرض بکشید
+            </p>
+            <div className="overflow-x-auto pb-2">
+              <div className="w-[1123px] max-w-none">
+                <InvoicePaper ref={paperRef} invoice={invoice} orientation="landscape" />
+              </div>
+            </div>
+          </div>
+        ) : (
+          <InvoicePaper ref={paperRef} invoice={invoice} orientation="portrait" />
+        )}
       </div>
 
       {/* نوار عملیات */}

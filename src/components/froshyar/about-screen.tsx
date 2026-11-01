@@ -5,10 +5,12 @@
 import { Copy, Mail } from "lucide-react";
 import { ScreenHeader } from "./ui-bits";
 import { toast } from "sonner";
+import pkg from "../../../package.json";
 
 const DEVELOPER = "محمدامین محبتی";
 const EMAIL = "mohammadaminmohabbatii@gmail.com";
-const VERSION = "1.0.0";
+// نسخه از package.json خوانده می‌شود و با هر انتشار خودکار به‌روز می‌شود
+const VERSION = pkg.version;
 
 export function AboutScreen({ onBack }: { onBack: () => void }) {
   async function copyEmail() {

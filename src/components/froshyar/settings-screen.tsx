@@ -50,6 +50,10 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
 
   const nextNum = nextInvoiceNumber({ invoices, profile });
 
+  // شماره تماس — دقیقاً ۱۱ رقم؛ بیشتر از ۱۱ رقم تایپ نمی‌شود و کمتر خطا می‌گیرد
+  const phoneDigits = digitsOnly(profile.businessPhone).slice(0, 11);
+  const phoneError = phoneDigits.length > 0 && phoneDigits.length !== 11;
+
   return (
     <div className="min-h-screen">
       <ScreenHeader title="تنظیمات" onBack={onBack} />
@@ -87,13 +91,27 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
               <Input
                 value={profile.businessPhone}
                 onChange={(e) =>
-                  updateProfile({ businessPhone: e.target.value.replace(/[^\d]/g, "") })
+                  updateProfile({ businessPhone: digitsOnly(e.target.value).slice(0, 11) })
                 }
-                inputMode="tel"
+                inputMode="numeric"
                 dir="ltr"
-                className="h-11 rounded-xl bg-muted/40 text-left"
+                maxLength={11}
+                aria-invalid={phoneError}
+                className={cn(
+                  "h-11 rounded-xl bg-muted/40 text-left",
+                  phoneError && "border-destructive focus-visible:ring-destructive"
+                )}
                 placeholder="02112345678"
               />
+              {phoneError ? (
+                <p className="text-[10.5px] font-bold text-destructive">
+                  شماره باید دقیقاً ۱۱ رقم باشد — {faNum(phoneDigits.length)} رقم وارد شده
+                </p>
+              ) : (
+                <p className="text-[10.5px] text-muted-foreground">
+                  دقیقاً ۱۱ رقم (موبایل یا ثابت با کد شهر) — بیشتر از ۱۱ رقم پذیرفته نمی‌شود
+                </p>
+              )}
             </Field>
             <Field label="آدرس کسب‌وکار (اختیاری)">
               <Input
@@ -271,15 +289,27 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
               />
             </div>
 
-            <Field label="متن دلخواه پایین فاکتور (اختیاری)">
+            <Field label="متن تشکر پای فاکتور">
+              <Input
+                value={profile.footerThanks || ""}
+                onChange={(e) => updateProfile({ footerThanks: e.target.value })}
+                className="h-11 rounded-xl bg-muted/40"
+                placeholder="با تشکر از اعتماد شما"
+              />
+              <p className="text-[10.5px] leading-5 text-muted-foreground">
+                متن پایین فاکتور — پیش‌فرض: «با تشکر از اعتماد شما»؛ اگر خالی بماند نمایش داده نمی‌شود
+              </p>
+            </Field>
+
+            <Field label="متن دلخواه اضافه پای فاکتور (اختیاری)">
               <Input
                 value={profile.footerNote || ""}
                 onChange={(e) => updateProfile({ footerNote: e.target.value })}
                 className="h-11 rounded-xl bg-muted/40"
-                placeholder="مثلاً: با تشکر، منتظر دیدار بعدی شما هستیم"
+                placeholder="مثلاً: منتظر دیدار بعدی شما هستیم"
               />
               <p className="text-[10.5px] leading-5 text-muted-foreground">
-                کنار متن تشکر پایین فاکتور نمایش داده می‌شود؛ اگر خالی بماند چیزی اضافه نمی‌شود
+                کنار متن تشکر نمایش داده می‌شود؛ اگر خالی بماند چیزی اضافه نمی‌شود
               </p>
             </Field>
 

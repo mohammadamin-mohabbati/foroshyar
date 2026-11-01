@@ -32,7 +32,8 @@ const EXPORT_WIDTH: Record<ExportOrientation, number> = {
    طرح و استایل عیناً همان است، فقط عریض‌تر؛ بدون هیچ تغییری در پیش‌نمایش */
 function stageExportClone(
   el: HTMLElement,
-  width: number
+  width: number,
+  orientation: ExportOrientation
 ): { node: HTMLElement; cleanup: () => void } {
   const stage = document.createElement("div");
   stage.setAttribute("aria-hidden", "true");
@@ -42,6 +43,8 @@ function stageExportClone(
   const clone = el.cloneNode(true) as HTMLElement;
   clone.style.width = `${width}px`;
   clone.style.margin = "0";
+  // نشانه‌ی جهت برای استایل‌های وابسته به جهت
+  clone.dataset.fyExport = orientation;
   stage.appendChild(clone);
   document.body.appendChild(stage);
   return {
@@ -109,7 +112,7 @@ async function buildExportCss(): Promise<string> {
   return css;
 }
 
-async function renderCanvas(el: HTMLElement): Promise<HTMLCanvasElement> {
+async function renderCanvas(el: HTMLElement, scale = 3): Promise<HTMLCanvasElement> {
   if (document.fonts?.ready) {
     try {
       await document.fonts.ready;
@@ -119,7 +122,7 @@ async function renderCanvas(el: HTMLElement): Promise<HTMLCanvasElement> {
   const exportCss = await buildExportCss();
 
   return html2canvas(el, {
-    scale: 3,
+    scale,
     backgroundColor: "#ffffff",
     useCORS: true,
     logging: false,
@@ -178,7 +181,7 @@ function buildPdf(
   const pageH = pageHmm - margin * 2; // ارتفاع مفید صفحه
   const mmPerPx = pageW / canvas.width;
   const fullImgH = canvas.height * mmPerPx;
-  const data = canvas.toDataURL("image/jpeg", 0.95);
+  const data = canvas.toDataURL("image/jpeg", 0.96);
 
   if (fullImgH <= pageH) {
     pdf.addImage(data, "JPEG", margin, margin, pageW, fullImgH);
@@ -209,7 +212,7 @@ function buildPdf(
     }
     if (!first) pdf.addPage();
     pdf.addImage(
-      slice.toDataURL("image/jpeg", 0.95),
+      slice.toDataURL("image/jpeg", 0.96),
       "JPEG",
       margin,
       margin,
@@ -229,20 +232,25 @@ async function buildBlob(
   orientation: ExportOrientation = "portrait"
 ): Promise<{ blob: Blob; fileName: string }> {
   // کاغذ با عرض واقعی A4 (یا A4 افقی) رندر می‌شود — برگه بزرگ‌تر و صفحات کمتر
-  const { node, cleanup } = stageExportClone(el, EXPORT_WIDTH[orientation] || 794);
+  const { node, cleanup } = stageExportClone(
+    el,
+    EXPORT_WIDTH[orientation] || 794,
+    orientation
+  );
   try {
     // دو فریم صبر تا چیدمان کلون کامل جا بیفتد
     await new Promise((r) =>
       requestAnimationFrame(() => requestAnimationFrame(() => r(null)))
     );
-    const canvas = await renderCanvas(node);
+    // PNG با وضوح بالاتر (برای بزرگ‌نمایی در چت‌ها)؛ JPG و PDF با وضوح چاپی بهینه
+    const canvas = await renderCanvas(node, format === "png" ? 4 : 3);
 
     if (format === "pdf") {
       return { blob: buildPdf(canvas, name, orientation), fileName: `${name}.pdf` };
     }
 
     const mime = format === "png" ? "image/png" : "image/jpeg";
-    const blob = await canvasToBlob(canvas, mime, 0.95);
+    const blob = await canvasToBlob(canvas, mime, 0.96);
     return { blob, fileName: `${name}.${format}` };
   } finally {
     cleanup();

@@ -16,16 +16,23 @@ import {
   formatCardNumber,
   formatSheba,
 } from "@/lib/format";
-import { invoiceTotals, useStore, type Invoice } from "@/lib/store";
+import { invoiceTotals, useStore, type ExportOrientation, type Invoice } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-export const InvoicePaper = forwardRef<HTMLDivElement, { invoice: Invoice }>(
-  function InvoicePaper({ invoice }, ref) {
-    const profile = useStore((s) => s.profile);
-    const totals = invoiceTotals(invoice);
-    const currencyLabel = profile.currency === "toman" ? "تومان" : "ریال";
-    const paid = invoice.status === "paid";
-    const sealImage = profile.stamp || profile.signature;
+export const InvoicePaper = forwardRef<
+  HTMLDivElement,
+  { invoice: Invoice; orientation?: ExportOrientation }
+>(function InvoicePaper({ invoice, orientation = "portrait" }, ref) {
+  const profile = useStore((s) => s.profile);
+  const totals = invoiceTotals(invoice);
+  const currencyLabel = profile.currency === "toman" ? "تومان" : "ریال";
+  const paid = invoice.status === "paid";
+  const sealImage = profile.stamp || profile.signature;
+  const isLandscape = orientation === "landscape";
+
+  // متن‌های پانویس — هر دو از تنظیمات قابل تغییرند؛ خالی = نمایش داده نمی‌شود
+  const thanks = (profile.footerThanks || "").trim();
+  const extraNote = (profile.footerNote || "").trim();
 
     // نمایش کامل شماره‌ها — شبا با IR ثابت، بدون بریدگی
     const payRows: { label: string; value: string; ltr: boolean }[] = (
@@ -164,42 +171,54 @@ export const InvoicePaper = forwardRef<HTMLDivElement, { invoice: Invoice }>(
           </table>
         </div>
 
-        {/* پرداخت + توضیحات — هر دو تمام‌عرض تا شماره‌ها یک‌خطی بمانند */}
-        {(payRows.length > 0 || invoice.note) && (
-          <div className="grid grid-cols-1 gap-3 px-5 pt-3">
-            {payRows.length > 0 && (
-              <div className="rounded-2xl border border-[#E3EAE7] p-3.5">
-                <p className="mb-2 border-b border-dashed border-[#DCE5E2] pb-1.5 text-[10px] font-extrabold text-[var(--deep)]">
-                  اطلاعات پرداخت
-                </p>
-                <div className="space-y-1.5 text-[10px]">
-                  {payRows.map((row) => (
-                    <div key={row.label} className="flex items-start justify-between gap-3">
-                      <span className="shrink-0 pt-px text-[#64748B]">{row.label}:</span>
-                      <span
-                        dir={row.ltr ? "ltr" : "rtl"}
-                        className="min-w-0 whitespace-nowrap text-left font-bold leading-5"
-                      >
-                        {row.ltr ? toFa(row.value) : row.value}
-                      </span>
-                    </div>
-                  ))}
+        {/* پرداخت، توضیحات و جمع‌ها — در حالت افقی کنار هم دو ستونه */}
+        <div
+          className={cn(
+            "grid px-5 pt-3",
+            isLandscape ? "grid-cols-2 items-start gap-4" : "grid-cols-1 gap-3",
+            !isLandscape && "mb-4"
+          )}
+        >
+          {(payRows.length > 0 || invoice.note) && (
+            <div className="space-y-3">
+              {payRows.length > 0 && (
+                <div className="rounded-2xl border border-[#E3EAE7] p-3.5">
+                  <p className="mb-2 border-b border-dashed border-[#DCE5E2] pb-1.5 text-[10px] font-extrabold text-[var(--deep)]">
+                    اطلاعات پرداخت
+                  </p>
+                  <div className="space-y-1.5 text-[10px]">
+                    {payRows.map((row) => (
+                      <div key={row.label} className="flex items-start justify-between gap-3">
+                        <span className="shrink-0 pt-px text-[#64748B]">{row.label}:</span>
+                        <span
+                          dir={row.ltr ? "ltr" : "rtl"}
+                          className="min-w-0 whitespace-nowrap text-left font-bold leading-5"
+                        >
+                          {row.ltr ? toFa(row.value) : row.value}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
-            {invoice.note && (
-              <div className="rounded-2xl border border-[#E3EAE7] p-3.5">
-                <p className="mb-2 border-b border-dashed border-[#DCE5E2] pb-1.5 text-[10px] font-extrabold text-[var(--deep)]">
-                  توضیحات
-                </p>
-                <p className="text-[10px] leading-6">{invoice.note}</p>
-              </div>
-            )}
-          </div>
-        )}
+              )}
+              {invoice.note && (
+                <div className="rounded-2xl border border-[#E3EAE7] p-3.5">
+                  <p className="mb-2 border-b border-dashed border-[#DCE5E2] pb-1.5 text-[10px] font-extrabold text-[var(--deep)]">
+                    توضیحات
+                  </p>
+                  <p className="text-[10px] leading-6">{invoice.note}</p>
+                </div>
+              )}
+            </div>
+          )}
 
-        {/* جمع‌ها */}
-        <div className="mx-5 mb-4 mt-3 space-y-1.5 rounded-2xl border border-[#E3EAE7] p-3.5 text-[11px]">
+          {/* جمع‌ها */}
+          <div
+            className={cn(
+              "space-y-1.5 rounded-2xl border border-[#E3EAE7] p-3.5 text-[11px]",
+              isLandscape && !(payRows.length > 0 || invoice.note) && "col-span-2"
+            )}
+          >
           <TotalRow
             label="جمع کل اقلام"
             value={faMoney(totals.subtotal, profile.currency)}
@@ -229,10 +248,14 @@ export const InvoicePaper = forwardRef<HTMLDivElement, { invoice: Invoice }>(
               {moneyToPersianWords(totals.total, profile.currency)} تمام
             </span>
           </div>
+          </div>
         </div>
 
-        {/* مهر و امضا — کادر واحد */}
-        <div className="flex flex-col items-center px-5 pb-4 pt-1">
+        {/* مهر و امضا — کادر واحد؛ در حالت افقی به سمت چپ می‌رود */}
+        <div className={cn(
+          "flex flex-col px-5 pb-4 pt-1",
+          isLandscape ? "items-end" : "items-center"
+        )}>
           <div className="relative flex h-24 w-48 items-center justify-center rounded-xl border-2 border-dashed border-[#C9D6D1] bg-[#FAFCFB]">
             <span className="absolute -top-[9px] right-1/2 translate-x-1/2 rounded-full border border-[#E3EAE7] bg-white px-2.5 py-px text-[9px] font-bold text-[#94A3B8]">
               مهر و امضا
@@ -249,14 +272,28 @@ export const InvoicePaper = forwardRef<HTMLDivElement, { invoice: Invoice }>(
           </div>
         </div>
 
-        {/* پانویس — با متن دلخواه کاربر (در صورت پر بودن در تنظیمات) */}
-        <div className="border-t border-dashed border-[#DCE5E2] px-5 py-3 text-center text-[10px] text-[#64748B]">
-          با تشکر از اعتماد شما —{" "}
-          <span className="font-bold text-[var(--deep)]">{profile.businessName}</span>
-          {(profile.footerNote || "").trim() && (
-            <span className="text-[#475569]"> — {(profile.footerNote || "").trim()}</span>
-          )}
-        </div>
+        {/* پانویس — متن تشکر قابل تغییر از تنظیمات + متن دلخواه اضافه؛ هر دو خالی = بدون پانویس */}
+        {(thanks || extraNote) && (
+          <div className="border-t border-dashed border-[#DCE5E2] px-5 py-3 text-center text-[10px] text-[#64748B]">
+            {thanks && (
+              <>
+                {thanks}
+                {profile.businessName.trim() && (
+                  <>
+                    {" — "}
+                    <span className="font-bold text-[var(--deep)]">{profile.businessName}</span>
+                  </>
+                )}
+              </>
+            )}
+            {extraNote && (
+              <span className="text-[#475569]">
+                {(thanks || profile.businessName.trim()) && " — "}
+                {extraNote}
+              </span>
+            )}
+          </div>
+        )}
         <div className="h-2 bg-gradient-to-l from-[var(--deep)] to-[var(--brand)]" />
       </div>
     );
