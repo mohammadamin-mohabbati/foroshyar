@@ -4,6 +4,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  Banknote,
   Package,
   Plus,
   Search,
@@ -95,8 +96,8 @@ export function InvoiceEditor({
   const [taxRate, setTaxRate] = useState(
     existing?.taxRate ?? restored?.taxRate ?? profile.taxRate
   );
-  const [status, setStatus] = useState<InvoiceStatus>(
-    existing?.status ?? restored?.status ?? "pending"
+  const [paidAmount, setPaidAmount] = useState<number>(
+    existing?.paidAmount ?? restored?.paidAmount ?? 0
   );
 
   /* اعلام بازیابی — یک‌بار */
@@ -127,6 +128,16 @@ export function InvoiceEditor({
       }),
     [items, discountType, discountValue, taxEnabled, taxRate]
   );
+
+  /* وضعیت پرداخت مشتق از مبلغ پرداخت‌شده — منبع واحد حقیقت */
+  const payState =
+    totals.total > 0 && paidAmount >= totals.total
+      ? "paid"
+      : paidAmount > 0
+        ? "partial"
+        : "pending";
+  const draftStatus: InvoiceStatus = payState === "paid" ? "paid" : "pending";
+  const liveRemaining = Math.max(0, totals.total - Math.min(paidAmount, totals.total));
 
   const matched = useMemo(() => {
     const q = search.trim();
@@ -221,7 +232,8 @@ export function InvoiceEditor({
               discountValue,
               taxEnabled,
               taxRate,
-              status,
+              status: draftStatus,
+              paidAmount,
               savedAt: Date.now(),
             }
       );
@@ -238,11 +250,12 @@ export function InvoiceEditor({
     discountValue,
     taxEnabled,
     taxRate,
-    status,
+    draftStatus,
+    paidAmount,
     setEditorDraft,
   ]);
 
-  function save(asStatus: InvoiceStatus, goPreview: boolean) {
+  function save(goPreview: boolean) {
     if (items.length === 0) {
       toast.error("حداقل یک کالا یا خدمات اضافه کنید");
       return;
@@ -258,6 +271,13 @@ export function InvoiceEditor({
       toast.error("این شماره فاکتور قبلاً استفاده شده است");
       return;
     }
+    /* وضعیت و پرداخت از هم مشتق می‌شوند:
+       پرداخت >= جمع → تسویه کامل؛ بین ۱ تا جمع-۱ → نیمه‌تسویه؛ ۰ → در انتظار */
+    const finalPaid =
+      paidAmount >= totals.total
+        ? totals.total
+        : Math.max(0, Math.min(paidAmount, totals.total));
+    const finalStatus: InvoiceStatus = finalPaid >= totals.total ? "paid" : "pending";
     const inv: Invoice = {
       id: existing?.id ?? crypto.randomUUID(),
       number: number.trim(),
@@ -268,7 +288,8 @@ export function InvoiceEditor({
       discountValue,
       taxEnabled,
       taxRate,
-      status: asStatus,
+      status: finalStatus,
+      paidAmount: finalPaid,
       note: note.trim(),
       createdAt: existing?.createdAt ?? Date.now(),
     };
@@ -532,34 +553,110 @@ export function InvoiceEditor({
           </div>
         </section>
 
-        {/* وضعیت و شماره */}
+        {/* پرداخت مشتری و شماره */}
         <section className="space-y-3 rounded-2xl border bg-card p-4">
-          <h2 className="text-sm font-extrabold">وضعیت فاکتور</h2>
-          <div className="grid grid-cols-2 gap-2">
+          <h2 className="flex items-center gap-2 text-sm font-extrabold">
+            <Banknote className="h-4 w-4 text-brand" />
+            پرداخت مشتری
+          </h2>
+          <div className="grid grid-cols-3 gap-2">
             <button
               type="button"
-              onClick={() => setStatus("pending")}
+              onClick={() => setPaidAmount(0)}
               className={cn(
                 "h-10 rounded-xl border text-xs font-bold transition-colors",
-                status === "pending"
+                payState === "pending"
                   ? "border-[#F59E0B] bg-[#FEF3C7] text-[#B45309] dark:bg-[rgba(217,119,6,0.16)] dark:text-[#FCD34D]"
                   : "text-muted-foreground"
               )}
             >
-              در انتظار پرداخت
+              پرداخت نشده
             </button>
             <button
               type="button"
-              onClick={() => setStatus("paid")}
+              onClick={() =>
+                setPaidAmount((prev) =>
+                  prev > 0 && prev < totals.total
+                    ? prev
+                    : Math.max(1, Math.round(totals.total / 2))
+                )
+              }
               className={cn(
                 "h-10 rounded-xl border text-xs font-bold transition-colors",
-                status === "paid"
+                payState === "partial"
+                  ? "border-[#F59E0B] bg-[#FEF3C7] text-[#B45309] dark:bg-[rgba(217,119,6,0.16)] dark:text-[#FCD34D]"
+                  : "text-muted-foreground"
+              )}
+            >
+              پرداخت جزئی
+            </button>
+            <button
+              type="button"
+              onClick={() => setPaidAmount(totals.total)}
+              className={cn(
+                "h-10 rounded-xl border text-xs font-bold transition-colors",
+                payState === "paid"
                   ? "border-primary bg-tint text-brand"
                   : "text-muted-foreground"
               )}
             >
-              پرداخت شده
+              تسویه کامل
             </button>
+          </div>
+
+          {payState === "partial" && (
+            <div className="space-y-2.5 rounded-xl bg-muted/40 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold">مبلغ پرداخت‌شده</span>
+                <MoneyInput
+                  value={paidAmount}
+                  onChange={(n) => setPaidAmount(Math.min(n, totals.total))}
+                  className="h-9 w-32 rounded-lg bg-card text-left"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10.5px] text-muted-foreground">درصد سریع:</span>
+                {[25, 50, 75].map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setPaidAmount(Math.round((totals.total * p) / 100))}
+                    className="rounded-full border bg-card px-3 py-1 text-[10.5px] font-bold text-brand transition-colors hover:bg-tint active:scale-95"
+                  >
+                    {faNum(p)}٪
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* خلاصه زنده پرداخت */}
+          <div className="space-y-1.5 rounded-xl bg-tint p-3 text-xs">
+            <div className="flex justify-between">
+              <span className="text-deep">مبلغ نهایی</span>
+              <span className="font-extrabold tabular-nums text-brand">
+                {faMoney(totals.total, profile.currency)}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-deep">پرداخت‌شده</span>
+              <span className="font-bold tabular-nums text-brand">
+                {faMoney(Math.min(paidAmount, totals.total), profile.currency)}
+              </span>
+            </div>
+            <div className="flex justify-between border-t border-dashed pt-1.5">
+              <span className="font-bold text-deep">مانده</span>
+              <span
+                className={cn(
+                  "font-extrabold tabular-nums",
+                  liveRemaining > 0 ? "text-destructive" : "text-brand"
+                )}
+              >
+                {liveRemaining > 0
+                  ? faMoney(liveRemaining, profile.currency)
+                  : "تسویه شد ✓"}
+              </span>
+            </div>
           </div>
 
           <div className="flex items-end gap-3 border-t pt-3">
@@ -597,13 +694,13 @@ export function InvoiceEditor({
           <Button
             variant="outline"
             className="h-12 flex-1 rounded-xl font-bold"
-            onClick={() => save("pending", false)}
+            onClick={() => save(false)}
           >
             ذخیره پیش‌نویس
           </Button>
           <Button
             className="h-12 flex-1 rounded-xl font-bold shadow-md shadow-primary/25"
-            onClick={() => save(status, true)}
+            onClick={() => save(true)}
           >
             صدور فاکتور
           </Button>

@@ -2,17 +2,21 @@
 
 /* صفحه خانه — داشبورد */
 
+import { useMemo } from "react";
 import {
+  BarChart3,
   FileText,
   Package,
   Plus,
   TrendingDown,
   TrendingUp,
   Users,
+  Wallet,
 } from "lucide-react";
 import { faMoney, faNum, isSameDay } from "@/lib/persian";
 import {
   invoiceTotals,
+  totalOutstanding,
   useStore,
   type Screen,
   type TabId,
@@ -50,6 +54,37 @@ export function HomeScreen({
   const recents = [...invoices]
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, 3);
+
+  /* مانده حساب مشتریان */
+  const outstandingSum = totalOutstanding(invoices);
+  const debtorCount = new Set(
+    invoices.filter((i) => invoiceTotals(i).total - Math.min(i.paidAmount ?? 0, invoiceTotals(i).total) > 0)
+      .map((i) => (i.customerName || "").trim() || "مشتری عمومی")
+  ).size;
+
+  /* فروش ۶ ماه اخیر (شمسی) */
+  const monthlyBars = useMemo(() => {
+    const keyFmt = new Intl.DateTimeFormat("fa-IR-u-nu-latn", {
+      year: "numeric",
+      month: "2-digit",
+    });
+    const labelFmt = new Intl.DateTimeFormat("fa-IR", { month: "long" });
+    const now = new Date();
+    const months: { key: string; label: string; sum: number }[] = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      months.push({ key: keyFmt.format(d), label: labelFmt.format(d), sum: 0 });
+    }
+    const byKey = new Map(months.map((m) => [m.key, m]));
+    for (const inv of invoices) {
+      const k = keyFmt.format(new Date(inv.createdAt));
+      const m = byKey.get(k);
+      if (m) m.sum += invoiceTotals(inv).total;
+    }
+    return months;
+  }, [invoices]);
+  const sixMonthSum = monthlyBars.reduce((s, m) => s + m.sum, 0);
+  const monthlyMax = Math.max(...monthlyBars.map((m) => m.sum), 0);
 
   const initial = profile.name.trim() ? profile.name.trim()[0] : "ف";
 
@@ -112,6 +147,69 @@ export function HomeScreen({
           )}
         </div>
       </section>
+
+      {/* کارت مانده حساب مشتریان */}
+      {outstandingSum > 0 && (
+        <section aria-label="مانده حساب مشتریان" className="mt-3 px-4">
+          <button
+            onClick={() => onTab("balances")}
+            className="flex w-full items-center gap-3 rounded-2xl border border-[#FDE68A] bg-gradient-to-l from-[#FFFBEB] to-[#FEF3C7] p-4 text-right transition-transform active:scale-[0.99] dark:border-[rgba(217,119,6,0.35)] dark:from-[rgba(217,119,6,0.08)] dark:to-[rgba(217,119,6,0.14)]"
+          >
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/70 shadow-sm dark:bg-white/10">
+              <Wallet className="h-6 w-6 text-[#B45309] dark:text-[#FCD34D]" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-bold text-[#92400E] dark:text-[#FCD34D]">
+                مانده حساب مشتریان ({faNum(debtorCount)} مشتری)
+              </span>
+              <span className="mt-0.5 block text-lg font-black tabular-nums text-[#B45309] dark:text-[#FCD34D]">
+                {faMoney(outstandingSum, profile.currency)}
+              </span>
+            </span>
+            <span className="shrink-0 rounded-full bg-[#B45309] px-3 py-1.5 text-[10.5px] font-bold text-white dark:bg-[#FCD34D] dark:text-[#78350F]">
+              مشاهده
+            </span>
+          </button>
+        </section>
+      )}
+
+      {/* نمودار فروش ۶ ماه اخیر — فقط وقتی فروشی ثبت شده */}
+      {sixMonthSum > 0 && (
+        <section aria-label="فروش ماهانه" className="mt-3 px-4">
+          <div className="rounded-2xl border bg-card p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="flex items-center gap-1.5 text-sm font-extrabold">
+                <BarChart3 className="h-4 w-4 text-brand" />
+                فروش ۶ ماه اخیر
+              </h2>
+              <span className="text-[10.5px] font-bold text-muted-foreground">
+                جمع: {faMoney(sixMonthSum, profile.currency)}
+              </span>
+            </div>
+            <div className="flex h-28 items-end gap-2">
+              {monthlyBars.map((m) => {
+                const h =
+                  monthlyMax > 0
+                    ? Math.max(4, Math.round((m.sum / monthlyMax) * 100))
+                    : 4;
+                return (
+                  <div key={m.key} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
+                    <span
+                      className="w-full max-w-7 rounded-t-lg bg-gradient-to-t from-brand to-[var(--brand)] transition-all"
+                      style={{ height: `${h}%` }}
+                      title={m.sum > 0 ? faMoney(m.sum, profile.currency) : "بدون فروش"}
+                      aria-label={`${m.label}: ${faMoney(m.sum, profile.currency)}`}
+                    />
+                    <span className="truncate text-[9px] font-bold text-muted-foreground">
+                      {m.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* میان‌برها */}
       <section aria-label="میان‌برها" className="mt-4 grid grid-cols-2 gap-3 px-4">

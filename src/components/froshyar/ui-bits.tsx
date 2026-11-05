@@ -62,19 +62,35 @@ export function EmptyState({
 }
 
 /* ---------- نشان وضعیت پرداخت ---------- */
-export function StatusBadge({ status }: { status: InvoiceStatus }) {
-  const paid = status === "paid";
+/* تسویه‌شده (سبز) / نیمه‌تسویه (زرد با درصد) / در انتظار پرداخت (زرد) */
+export function StatusBadge({
+  status,
+  paidAmount,
+  total,
+}: {
+  status: InvoiceStatus;
+  paidAmount?: number;
+  total?: number;
+}) {
+  const isPartial =
+    status !== "paid" &&
+    paidAmount != null &&
+    total != null &&
+    total > 0 &&
+    paidAmount > 0 &&
+    paidAmount < total;
+  const label = status === "paid" ? "تسویه شده" : isPartial ? "نیمه‌تسویه" : "در انتظار پرداخت";
   return (
     <span
       className={cn(
         "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold",
-        paid
+        status === "paid"
           ? "bg-[#E6F4EF] text-[#0F8A6B] dark:bg-[rgba(20,163,133,0.16)] dark:text-[#7DD3B9]"
           : "bg-[#FEF3C7] text-[#B45309] dark:bg-[rgba(217,119,6,0.16)] dark:text-[#FCD34D]"
       )}
     >
-      <span className={cn("h-1.5 w-1.5 rounded-full", paid ? "bg-current" : "bg-current")} />
-      {paid ? "پرداخت شده" : "در انتظار پرداخت"}
+      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+      {label}
     </span>
   );
 }

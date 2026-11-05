@@ -12,12 +12,14 @@ import {
   Settings,
   User,
   Users,
+  Wallet,
 } from "lucide-react";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
-import { useStore, type Screen } from "@/lib/store";
+import { useStore, type Screen, type TabId } from "@/lib/store";
 
-export type TabId = "home" | "invoices" | "customers" | "products";
+export type { TabId };
+export type { Screen };
 
 const TABS: { id: TabId; label: string; icon: typeof Home }[] = [
   { id: "home", label: "خانه", icon: Home },
@@ -31,11 +33,13 @@ export function BottomNav({
   onTab,
   onSettings,
   onAbout,
+  onBalances,
 }: {
   active: TabId;
   onTab: (t: TabId) => void;
   onSettings: () => void;
   onAbout: () => void;
+  onBalances: () => void;
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const profile = useStore((s) => s.profile);
@@ -98,6 +102,14 @@ export function BottomNav({
               </div>
             </DrawerHeader>
             <div className="space-y-1 p-4 pt-0">
+              <MoreItem
+                icon={Wallet}
+                label="مانده‌حساب‌ها"
+                onClick={() => {
+                  setMoreOpen(false);
+                  onBalances();
+                }}
+              />
               <MoreItem
                 icon={Settings}
                 label="تنظیمات"

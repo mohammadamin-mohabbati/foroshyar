@@ -31,10 +31,12 @@ import { Capacitor } from "@capacitor/core";
 import {
   downloadInvoice,
   PORTRAIT_PAPER_WIDTH,
+  resolveShareCaption,
   shareInvoice,
   type ExportFormat,
 } from "@/lib/exporter";
-import { useStore } from "@/lib/store";
+import { useStore, invoiceTotals } from "@/lib/store";
+import { faDate, faMoney, faNum } from "@/lib/persian";
 import { cn } from "@/lib/utils";
 import { ScreenHeader } from "./ui-bits";
 import { InvoicePaper } from "./invoice-paper";
@@ -55,6 +57,8 @@ export function InvoicePreview({
   const [busy, setBusy] = useState<ExportFormat | null>(null);
   const invoice = useStore((s) => s.invoices.find((i) => i.id === invoiceId));
   const orientation = useStore((s) => s.profile.exportOrientation) || "portrait";
+  const shareCaptionTemplate = useStore((s) => s.profile.shareCaption || "");
+  const [captionDraft, setCaptionDraft] = useState<string | null>(null);
   const isNative = Capacitor.isNativePlatform();
 
   /* پیش‌نمایش عمودی = عیناً همان برگه خروجی (هم‌عرض کلون خروجی، ۶۴۰px)
@@ -99,12 +103,30 @@ export function InvoicePreview({
   // نام فایل انگلیسی تا در همه‌ی اپ‌ها (جیمیل، واتساپ و…) سالم بماند
   const fileBase = `ForoshYar-Invoice-${invoice.number || invoice.id.slice(0, 6)}`;
 
+  /* کپشن اشتراک — از الگوی تنظیمات با مشخصات همین فاکتور پر می‌شود */
+  const resolvedCaption = invoice
+    ? resolveShareCaption(shareCaptionTemplate, {
+        number: invoice.number ? faNum(invoice.number) : "—",
+        customer: invoice.customerName || "مشتری عمومی",
+        total: faMoney(invoiceTotals(invoice).total, useStore.getState().profile.currency),
+        date: faDate(invoice.createdAt),
+        shop: useStore.getState().profile.businessName || "فروش‌یار",
+      })
+    : "";
+  const activeCaption = captionDraft !== null ? captionDraft : resolvedCaption;
+
   async function runShare(format: ExportFormat) {
     if (!paperRef.current || busy) return;
     setBusy(format);
     setShareOpen(false);
     try {
-      const result = await shareInvoice(paperRef.current, fileBase, format, orientation);
+      const result = await shareInvoice(
+        paperRef.current,
+        fileBase,
+        format,
+        orientation,
+        activeCaption || undefined
+      );
       if (result === "shared") {
         toast.success("پنجره اشتراک‌گذاری باز شد");
       } else if (result === "downloaded") {
@@ -131,6 +153,15 @@ export function InvoicePreview({
       toast.error("خطا در ذخیره فاکتور");
     } finally {
       setBusy(null);
+    }
+  }
+
+  async function copyCaption() {
+    try {
+      await navigator.clipboard.writeText(activeCaption);
+      toast.success("کپشن کپی شد — در پیام‌رسان Paste کنید");
+    } catch {
+      toast.error("کپی ممکن نشد");
     }
   }
 
@@ -239,14 +270,20 @@ export function InvoicePreview({
       </div>
 
       {/* انتخاب فرمت اشتراک‌گذاری */}
-      <Drawer open={shareOpen} onOpenChange={setShareOpen}>
+      <Drawer
+        open={shareOpen}
+        onOpenChange={(o) => {
+          setShareOpen(o);
+          if (!o) setCaptionDraft(null);
+        }}
+      >
         <DrawerContent className="mx-auto max-w-md rounded-t-3xl">
           <DrawerHeader className="pb-1">
             <DrawerTitle className="text-center text-sm">
               اشتراک‌گذاری فاکتور در چه قالبی؟
             </DrawerTitle>
           </DrawerHeader>
-          <div className="grid grid-cols-3 gap-2 p-4 pt-2">
+          <div className="grid grid-cols-3 gap-2 px-4">
             <ShareOption
               icon={ImageIcon}
               title="PNG"
@@ -271,6 +308,31 @@ export function InvoicePreview({
               busy={busy === "pdf"}
               disabled={!!busy}
             />
+          </div>
+
+          {/* کپشن همراه فایل — قابل ویرایش */}
+          <div className="space-y-2 p-4 pt-3">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold">کپشن همراه فاکتور</p>
+              <button
+                type="button"
+                onClick={copyCaption}
+                className="rounded-full bg-tint px-3 py-1 text-[10.5px] font-bold text-brand active:scale-95"
+              >
+                کپی کپشن
+              </button>
+            </div>
+            <textarea
+              value={activeCaption}
+              onChange={(e) => setCaptionDraft(e.target.value)}
+              rows={3}
+              placeholder="متنی برای ارسال کنار فاکتور بنویسید..."
+              className="w-full resize-none rounded-xl border bg-muted/40 px-3 py-2 text-xs leading-6 outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring"
+            />
+            <p className="text-[10px] leading-4 text-muted-foreground">
+              متن پیش‌فرض از تنظیمات می‌آید؛ همین‌جا هم می‌توانید برای این ارسال تغییرش دهید.
+              اگر در بعضی اپ‌ها فایل نیامد، متن را خالی کنید و از «کپی کپشن» استفاده کنید.
+            </p>
           </div>
         </DrawerContent>
       </Drawer>

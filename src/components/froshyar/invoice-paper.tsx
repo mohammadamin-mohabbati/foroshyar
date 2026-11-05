@@ -16,7 +16,13 @@ import {
   formatCardNumber,
   formatSheba,
 } from "@/lib/format";
-import { invoiceTotals, useStore, type ExportOrientation, type Invoice } from "@/lib/store";
+import {
+  invoiceTotals,
+  paymentStateOf,
+  useStore,
+  type ExportOrientation,
+  type Invoice,
+} from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 export const InvoicePaper = forwardRef<
@@ -26,9 +32,12 @@ export const InvoicePaper = forwardRef<
   const profile = useStore((s) => s.profile);
   const totals = invoiceTotals(invoice);
   const currencyLabel = profile.currency === "toman" ? "تومان" : "ریال";
-  const paid = invoice.status === "paid";
+  const payState = paymentStateOf(invoice);
+  const paidAmount = Math.min(Math.max(invoice.paidAmount ?? 0, 0), totals.total);
+  const remaining = totals.total - paidAmount;
   const sealImage = profile.stamp || profile.signature;
   const isLandscape = orientation === "landscape";
+  const nationalId = (profile.nationalId || "").trim();
 
   // متن‌های پانویس — هر دو از تنظیمات قابل تغییرند؛ خالی = نمایش داده نمی‌شود
   const thanks = (profile.footerThanks || "").trim();
@@ -98,6 +107,9 @@ export const InvoicePaper = forwardRef<
               value={invoice.customerPhone ? toFa(invoice.customerPhone) : "—"}
             />
             <InfoRow label="واحد پول" value={currencyLabel} />
+            {nationalId && (
+              <InfoRow label="کد ملی فروشنده" value={toFa(nationalId)} />
+            )}
           </div>
           <div className="space-y-2.5">
             <InfoRow
@@ -108,8 +120,14 @@ export const InvoicePaper = forwardRef<
             <InfoRow label="تاریخ فاکتور" value={faDate(invoice.createdAt)} strong />
             <InfoRow
               label="وضعیت"
-              value={paid ? "تسویه شده" : "در انتظار تسویه"}
-              badge={paid}
+              value={
+                payState === "paid"
+                  ? "تسویه شده"
+                  : payState === "partial"
+                    ? "نیمه‌تسویه"
+                    : "در انتظار تسویه"
+              }
+              badge={payState === "paid"}
             />
           </div>
         </div>
@@ -242,6 +260,24 @@ export const InvoicePaper = forwardRef<
               {faMoney(totals.total, profile.currency)}
             </span>
           </div>
+          {payState !== "pending" && (
+            <div className="space-y-1 rounded-xl bg-[#F6FAF8] px-3.5 py-2.5 text-[10.5px]">
+              <div className="flex items-center justify-between">
+                <span className="text-[#64748B]">پرداخت‌شده:</span>
+                <span className="font-bold tabular-nums text-[#0F8A6B]">
+                  {faMoney(paidAmount, profile.currency)}
+                </span>
+              </div>
+              {remaining > 0 && (
+                <div className="flex items-center justify-between">
+                  <span className="text-[#64748B]">مانده:</span>
+                  <span className="font-extrabold tabular-nums text-[#DC2626]">
+                    {faMoney(remaining, profile.currency)}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
           <div className="rounded-xl bg-[#F6FAF8] px-3.5 py-2.5 text-[10.5px] leading-6">
             <span className="text-[#64748B]">مبلغ به حروف: </span>
             <span className="font-bold text-[var(--deep)]">

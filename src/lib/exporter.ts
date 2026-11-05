@@ -282,12 +282,27 @@ async function buildFile(
   return new File([blob], fileName, { type: blob.type || "application/octet-stream" });
 }
 
+/** پر کردن جاهای خالی کپشن با مشخصات فاکتور */
+export function resolveShareCaption(
+  template: string,
+  info: { number: string; customer: string; total: string; date: string; shop: string }
+): string {
+  return (template || "")
+    .replaceAll("{number}", info.number)
+    .replaceAll("{customer}", info.customer)
+    .replaceAll("{total}", info.total)
+    .replaceAll("{date}", info.date)
+    .replaceAll("{shop}", info.shop)
+    .trim();
+}
+
 /** اشتراک‌گذاری بومی اندروید از طریق پلاگین Share */
 async function shareNative(
   el: HTMLElement,
   name: string,
   format: ExportFormat,
-  orientation: ExportOrientation
+  orientation: ExportOrientation,
+  caption?: string
 ): Promise<ExportResult> {
   const { blob, fileName } = await buildBlob(el, name, format, orientation);
   const base64 = await blobToBase64(blob);
@@ -297,9 +312,12 @@ async function shareNative(
     directory: Directory.Cache,
   });
   try {
-    // بدون text — ارسال هم‌زمان متن و فایل باعث می‌شود بعضی اپ‌ها فایل را جا بیندازند
+    // کپشن اختیاری — اگر کاربر در تنظیمات تعریف کرده باشد همراه فایل ارسال می‌شود؛
+    // کپشن خالی = رفتار قبلی (بدون متن) تا فایل در همه اپ‌ها سالم برسد
+    const text = (caption || "").trim();
     await Share.share({
       title: name,
+      ...(text ? { text } : {}),
       url: saved.uri,
       dialogTitle: "اشتراک‌گذاری فاکتور",
     });
@@ -319,27 +337,39 @@ export async function shareInvoice(
   el: HTMLElement,
   name: string,
   format: ExportFormat,
-  orientation: ExportOrientation = "portrait"
+  orientation: ExportOrientation = "portrait",
+  caption?: string
 ): Promise<ExportResult> {
   // اندروید/iOS بومی: منوی اشتراک‌گذاری سیستم با پلاگین Capacitor
   if (Capacitor.isNativePlatform()) {
-    return shareNative(el, name, format, orientation);
+    return shareNative(el, name, format, orientation, caption);
   }
 
   const file = await buildFile(el, name, format, orientation);
   const nav = navigator as Navigator & {
     canShare?: (data: ShareData) => boolean;
   };
+  const text = (caption || "").trim();
 
   if (nav.share && nav.canShare?.({ files: [file] })) {
     try {
       await nav.share({
         files: [file],
         title: name,
+        ...(text ? { text } : {}),
       });
       return "shared";
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") return "cancelled";
+      if (text) {
+        // با متن شکست خورد → بدون متن امتحان کن
+        try {
+          await nav.share({ files: [file], title: name });
+          return "shared";
+        } catch (e2) {
+          if (e2 instanceof DOMException && e2.name === "AbortError") return "cancelled";
+        }
+      }
       // خطای share → دانلود
     }
   }

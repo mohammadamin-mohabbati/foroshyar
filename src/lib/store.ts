@@ -17,6 +17,23 @@ export type InvoiceStatus = "paid" | "pending";
 export type DiscountType = "percent" | "amount";
 export type ExportOrientation = "portrait" | "landscape";
 
+/* وضعیت پرداخت مشتق‌شده — از رابطه paidAmount با جمع فاکتور */
+export type PaymentState = "paid" | "partial" | "pending";
+
+/* شناسه‌های صفحه — مرکزی تا همه صفحات یک قرارداد داشته باشند */
+export type TabId = "home" | "invoices" | "customers" | "products";
+export type Screen =
+  | TabId
+  | "settings"
+  | "about"
+  | "balances"
+  | "editor"
+  | "preview";
+
+/* کپشن پیش‌فرض اشتراک‌گذاری فاکتور — جاهای خالی با مشخصات فاکتور پر می‌شوند */
+export const SHARE_CAPTION_PLACEHOLDERS = "{number} {customer} {total} {date} {shop}";
+export const DEFAULT_SHARE_CAPTION = "فاکتور فروش {number} — {shop}\nمبلغ: {total}";
+
 export interface Profile {
   name: string;
   businessName: string;
@@ -31,7 +48,8 @@ export interface Profile {
   sheba: string; // شماره شبا
   bankName: string; // نام بانک
   accountHolder: string; // صاحب حساب
-  nationalId: string; // کد ملی — برای ثبت چک صیادی (۱۰ رقم)
+  nationalId: string; // کد ملی — برای ثبت چک صیادی (۱۰ رقم) و چاپ روی فاکتور
+  shareCaption: string; // کپشن متن کنار فایل هنگام اشتراک‌گذاری — خالی = بدون متن
   currency: Currency;
   taxEnabled: boolean;
   taxRate: number;
@@ -79,6 +97,7 @@ export interface Invoice {
   taxEnabled: boolean;
   taxRate: number;
   status: InvoiceStatus;
+  paidAmount: number; // مبلغ پرداخت‌شده توسط مشتری — از ۰ تا جمع فاکتور (پرداخت جزئی)
   note: string;
   createdAt: number;
 }
@@ -103,6 +122,7 @@ export interface EditorDraft {
   taxEnabled: boolean;
   taxRate: number;
   status: InvoiceStatus;
+  paidAmount: number;
   savedAt: number;
 }
 
@@ -121,6 +141,7 @@ export const defaultProfile: Profile = {
   bankName: "",
   accountHolder: "",
   nationalId: "",
+  shareCaption: DEFAULT_SHARE_CAPTION,
   currency: "toman",
   taxEnabled: false,
   taxRate: 10,
@@ -160,6 +181,12 @@ interface FroshState {
   saveInvoice: (inv: Invoice) => void;
   deleteInvoice: (id: string) => void;
   setEditorDraft: (d: EditorDraft | null) => void;
+  restoreAll: (d: {
+    profile?: Partial<Profile>;
+    products?: Product[];
+    customers?: Customer[];
+    invoices?: Invoice[];
+  }) => void;
   resetAll: () => void;
 }
 
@@ -244,12 +271,22 @@ export const useStore = create<FroshState>()(
       deleteInvoice: (id) =>
         set((s) => ({ invoices: s.invoices.filter((i) => i.id !== id) })),
 
+      /* بازیابی از نسخه پشتیبان — جایگزینی کامل داده‌ها */
+      restoreAll: (d) =>
+        set(() => ({
+          profile: { ...defaultProfile, ...(d.profile ?? {}) },
+          products: Array.isArray(d.products) ? d.products : [],
+          customers: Array.isArray(d.customers) ? d.customers : [],
+          invoices: Array.isArray(d.invoices) ? d.invoices : [],
+          editorDraft: null,
+        })),
+
       resetAll: () =>
         set({ profile: defaultProfile, products: [], customers: [], invoices: [], editorDraft: null }),
     }),
     {
       name: "froshyar-v1",
-      version: 5,
+      version: 6,
       storage: createJSONStorage(() => safeLocalStorage),
       // مهاجرت داده‌های قدیمی — فیلدهای جدید با مقدار پیش‌فرض پر می‌شوند
       migrate: (persisted, version) => {
@@ -287,6 +324,23 @@ export const useStore = create<FroshState>()(
           if (typeof profile.nationalId !== "string") profile.nationalId = "";
           delete (p as Partial<FroshState>).editorDraft;
         }
+        // نسخه ۶ — پرداخت جزئی (paidAmount) + کپشن اشتراک‌گذاری
+        if (version < 6) {
+          if (typeof profile.shareCaption !== "string") profile.shareCaption = "";
+          const invoices = Array.isArray(p.invoices) ? p.invoices : [];
+          for (const inv of invoices) {
+            if (!inv || typeof inv !== "object") continue;
+            const total = invoiceTotals(inv).total;
+            if (typeof inv.paidAmount !== "number" || !isFinite(inv.paidAmount) || inv.paidAmount < 0) {
+              // فاکتورهای قدیمی: «پرداخت شده» یعنی کل مبلغ پرداخت شده
+              inv.paidAmount = inv.status === "paid" ? total : 0;
+            }
+            if (inv.status === "paid") inv.paidAmount = total;
+          }
+          if (p.editorDraft && typeof p.editorDraft.paidAmount !== "number") {
+            p.editorDraft.paidAmount = 0;
+          }
+        }
         return { ...p, profile } as FroshState;
       },
       onRehydrateStorage: () => (state, error) => {
@@ -315,6 +369,44 @@ export function nextInvoiceNumber(s: {
     .filter((n) => !isNaN(n) && n > 0);
   const maxN = nums.length ? Math.max(...nums) : s.profile.invoiceStart - 1;
   return Math.max(s.profile.invoiceStart, maxN + 1);
+}
+
+/* ---------------- پرداخت جزئی و مانده ---------------- */
+
+/** وضعیت پرداخت فاکتور — تسویه‌شده / نیمه‌تسویه / در انتظار */
+export function paymentStateOf(inv: {
+  items: InvoiceItem[];
+  discountType: DiscountType;
+  discountValue: number;
+  taxEnabled: boolean;
+  taxRate: number;
+  status: InvoiceStatus;
+  paidAmount?: number;
+}): PaymentState {
+  const total = invoiceTotals(inv).total;
+  const paid = Math.min(Math.max(inv.paidAmount ?? 0, 0), total);
+  if (total > 0 && paid >= total) return "paid";
+  if (paid > 0) return "partial";
+  return "pending";
+}
+
+/** مبلغ مانده فاکتور */
+export function remainingOf(inv: {
+  items: InvoiceItem[];
+  discountType: DiscountType;
+  discountValue: number;
+  taxEnabled: boolean;
+  taxRate: number;
+  paidAmount?: number;
+}): number {
+  const total = invoiceTotals(inv).total;
+  const paid = Math.min(Math.max(inv.paidAmount ?? 0, 0), total);
+  return total - paid;
+}
+
+/** جمع مانده حساب همه فاکتورها */
+export function totalOutstanding(invoices: Invoice[]): number {
+  return invoices.reduce((sum, inv) => sum + remainingOf(inv), 0);
 }
 
 /** محاسبه جمع‌های فاکتور */

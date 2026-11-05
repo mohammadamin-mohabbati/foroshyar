@@ -2,16 +2,19 @@
 
 /* تنظیمات — پروفایل، عکس‌ها، تم، واحد پول، مالیات، شماره‌گذاری */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Check,
   CloudOff,
   CreditCard,
+  FileSpreadsheet,
   Moon,
   Palette,
   Receipt,
+  Save,
   Sun,
   Trash2,
+  Upload,
   UserRound,
 } from "lucide-react";
 import {
@@ -29,9 +32,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { faNum } from "@/lib/persian";
 import { digitsOnly } from "@/lib/format";
 import {
+  backupFileName,
+  buildBackup,
+  customersCsv,
+  invoicesCsv,
+  saveToDevice,
+  validateBackup,
+} from "@/lib/backup";
+import {
+  DEFAULT_SHARE_CAPTION,
   nextInvoiceNumber,
   THEMES,
   useStore,
@@ -44,15 +57,108 @@ import { cn } from "@/lib/utils";
 export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const profile = useStore((s) => s.profile);
   const invoices = useStore((s) => s.invoices);
+  const customers = useStore((s) => s.customers);
   const updateProfile = useStore((s) => s.updateProfile);
   const resetAll = useStore((s) => s.resetAll);
+  const restoreAll = useStore((s) => s.restoreAll);
   const [resetOpen, setResetOpen] = useState(false);
+  const [restoreOpen, setRestoreOpen] = useState(false);
+  const [pendingRestore, setPendingRestore] = useState<{
+    data: ReturnType<typeof buildBackup>["data"];
+    counts: { invoices: number; customers: number; products: number };
+  } | null>(null);
+  const restoreInputRef = useRef<HTMLInputElement>(null);
+  const [busySave, setBusySave] = useState<string | null>(null);
 
   const nextNum = nextInvoiceNumber({ invoices, profile });
 
   // شماره تماس — دقیقاً ۱۱ رقم؛ بیشتر از ۱۱ رقم تایپ نمی‌شود و کمتر خطا می‌گیرد
   const phoneDigits = digitsOnly(profile.businessPhone).slice(0, 11);
   const phoneError = phoneDigits.length > 0 && phoneDigits.length !== 11;
+
+  /* ------- پشتیبان‌گیری و خروجی‌ها ------- */
+
+  async function saveBlob(blob: Blob, fileName: string, label: string) {
+    setBusySave(label);
+    try {
+      const res = await saveToDevice(blob, fileName, "ذخیره یا اشتراک فایل");
+      if (res === "saved") {
+        toast.success("فایل در حافظه دستگاه ذخیره شد");
+      } else if (res === "shared") {
+        toast.info("فایل آماده شد — از پنجره باز شده ذخیره یا ارسال کنید");
+      }
+    } catch {
+      toast.error("ذخیره فایل ممکن نشد");
+    } finally {
+      setBusySave(null);
+    }
+  }
+
+  async function downloadBackup() {
+    const backup = buildBackup();
+    await saveBlob(
+      new Blob([JSON.stringify(backup, null, 2)], {
+        type: "application/json",
+      }),
+      backupFileName(),
+      "backup"
+    );
+  }
+
+  function pickRestoreFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const raw = JSON.parse(String(reader.result || ""));
+        const result = validateBackup(raw);
+        if (typeof result === "string") {
+          toast.error(result);
+          return;
+        }
+        const d = result.data;
+        setPendingRestore({
+          data: d,
+          counts: {
+            invoices: Array.isArray(d.invoices) ? d.invoices.length : 0,
+            customers: Array.isArray(d.customers) ? d.customers.length : 0,
+            products: Array.isArray(d.products) ? d.products.length : 0,
+          },
+        });
+        setRestoreOpen(true);
+      } catch {
+        toast.error("فایل قابل خواندن نیست");
+      }
+    };
+    reader.onerror = () => toast.error("خواندن فایل ممکن نشد");
+    reader.readAsText(file);
+  }
+
+  function confirmRestore() {
+    if (!pendingRestore) return;
+    restoreAll(pendingRestore.data);
+    toast.success("اطلاعات با موفقیت بازیابی شد");
+    setRestoreOpen(false);
+    setPendingRestore(null);
+  }
+
+  async function exportInvoicesCsv() {
+    await saveBlob(
+      invoicesCsv(invoices, profile),
+      `ForoshYar-Invoices-${new Date().toISOString().slice(0, 10)}.csv`,
+      "csv-invoices"
+    );
+  }
+
+  async function exportCustomersCsv() {
+    await saveBlob(
+      customersCsv(customers, invoices, profile),
+      `ForoshYar-Customers-${new Date().toISOString().slice(0, 10)}.csv`,
+      "csv-customers"
+    );
+  }
 
   return (
     <div className="min-h-screen">
@@ -330,6 +436,22 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
               </p>
             </Field>
 
+            <Field label="کپشن اشتراک‌گذاری فاکتور">
+              <Textarea
+                value={profile.shareCaption || ""}
+                onChange={(e) => updateProfile({ shareCaption: e.target.value })}
+                rows={2}
+                className="resize-none rounded-xl bg-muted/40 text-xs leading-6"
+                placeholder={DEFAULT_SHARE_CAPTION}
+              />
+              <p className="text-[10.5px] leading-5 text-muted-foreground">
+                متنی که هنگام اشتراک‌گذاری فایل فاکتور همراهش ارسال می‌شود. از این علامت‌ها استفاده کنید:
+                {" "}
+                <span dir="ltr" className="font-bold">{"{number} {customer} {total} {date} {shop}"}</span>
+                {" "}— اگر خالی بماند متنی ارسال نمی‌شود.
+              </p>
+            </Field>
+
             <div className="flex items-center justify-between gap-2">
               <div>
                 <Label className="text-xs font-bold">جهت برگه خروجی</Label>
@@ -424,6 +546,61 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           </div>
         </section>
 
+        {/* پشتیبان‌گیری و خروجی‌ها */}
+        <section className="rounded-2xl border bg-card p-4">
+          <h2 className="mb-1 flex items-center gap-2 text-sm font-extrabold">
+            <Save className="h-4 w-4 text-brand" />
+            پشتیبان‌گیری و خروجی‌ها
+          </h2>
+          <p className="mb-4 text-[11px] text-muted-foreground">
+            از اطلاعات نسخه پشتیبان بگیرید یا برای حسابدار خروجی اکسل بگیرید
+          </p>
+          <div className="space-y-2">
+            <BackupRow
+              icon={Save}
+              title="نسخه پشتیبان (فایل JSON)"
+              subtitle="همه فاکتورها، مشتریان، کالاها و تنظیمات — برای انتقال به گوشی جدید"
+              actionLabel="دانلود پشتیبان"
+              busy={busySave === "backup"}
+              onClick={downloadBackup}
+            />
+            <BackupRow
+              icon={Upload}
+              title="بازیابی از نسخه پشتیبان"
+              subtitle="اطلاعات فعلی با محتوای فایل پشتیبان جایگزین می‌شود"
+              actionLabel="انتخاب فایل"
+              busy={false}
+              onClick={() => restoreInputRef.current?.click()}
+            />
+            <BackupRow
+              icon={FileSpreadsheet}
+              title="خروجی اکسل فاکتورها"
+              subtitle="CSV سازگار با اکسل — با پرداخت‌شده و مانده هر فاکتور"
+              actionLabel="خروجی CSV"
+              busy={busySave === "csv-invoices"}
+              onClick={exportInvoicesCsv}
+              disabled={invoices.length === 0}
+            />
+            <BackupRow
+              icon={FileSpreadsheet}
+              title="خروجی اکسل مشتریان"
+              subtitle="مانده حساب هر مشتری — مناسب پیگیری بدهی‌ها"
+              actionLabel="خروجی CSV"
+              busy={busySave === "csv-customers"}
+              onClick={exportCustomersCsv}
+              disabled={invoices.length === 0}
+            />
+          </div>
+          <input
+            ref={restoreInputRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={pickRestoreFile}
+            aria-label="انتخاب فایل پشتیبان"
+          />
+        </section>
+
         {/* داده‌ها */}
         <section className="rounded-2xl border bg-card p-4">
           <h2 className="mb-3 flex items-center gap-2 text-sm font-extrabold">
@@ -472,6 +649,76 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           تغییرات به‌صورت خودکار روی دستگاه شما ذخیره می‌شوند
         </p>
       </div>
+      {/* دیالوگ تایید بازیابی */}
+      <AlertDialog open={restoreOpen} onOpenChange={setRestoreOpen}>
+        <AlertDialogContent aria-describedby={undefined} className="mx-auto max-w-sm rounded-3xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>بازیابی نسخه پشتیبان؟</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingRestore && (
+                <>
+                  اطلاعات فعلی با نسخه پشتیبان جایگزین می‌شود:
+                  <br />
+                  {faNum(pendingRestore.counts.invoices)} فاکتور، {" "}
+                  {faNum(pendingRestore.counts.customers)} مشتری، {" "}
+                  {faNum(pendingRestore.counts.products)} کالا
+                  <br />
+                  این عملیات قابل بازگشت نیست.
+                </>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>انصراف</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-white hover:bg-destructive/90"
+              onClick={confirmRestore}
+            >
+              بازیابی کن
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+/* ردیف اقدامات پشتیبان‌گیری */
+function BackupRow({
+  icon: Icon,
+  title,
+  subtitle,
+  actionLabel,
+  onClick,
+  busy,
+  disabled,
+}: {
+  icon: typeof Save;
+  title: string;
+  subtitle: string;
+  actionLabel: string;
+  onClick: () => void;
+  busy: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="flex items-center gap-3 rounded-xl border bg-background p-3">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-tint">
+        <Icon className="h-5 w-5 text-brand" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-xs font-bold">{title}</p>
+        <p className="mt-0.5 text-[10.5px] leading-4 text-muted-foreground">{subtitle}</p>
+      </div>
+      <Button
+        size="sm"
+        variant="secondary"
+        className="h-9 shrink-0 rounded-lg text-xs font-bold"
+        onClick={onClick}
+        disabled={busy || disabled}
+      >
+        {actionLabel}
+      </Button>
     </div>
   );
 }

@@ -6,27 +6,21 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Toaster } from "sonner";
 import { Capacitor } from "@capacitor/core";
-import { useStore } from "@/lib/store";
+import { useStore, type Screen, type TabId } from "@/lib/store";
 import { useAndroidBack } from "@/hooks/use-android-back";
 import { Splash } from "@/components/froshyar/splash";
 import { Onboarding } from "@/components/froshyar/onboarding";
 import { HomeScreen } from "@/components/froshyar/home";
-import { BottomNav, type TabId } from "@/components/froshyar/bottom-nav";
+import { BottomNav } from "@/components/froshyar/bottom-nav";
 import { InvoicesScreen } from "@/components/froshyar/invoices-screen";
 import { ProductsScreen } from "@/components/froshyar/products-screen";
 import { CustomersScreen } from "@/components/froshyar/customers-screen";
+import { BalancesScreen } from "@/components/froshyar/balances-screen";
 import { InvoiceEditor } from "@/components/froshyar/invoice-editor";
 import { InvoicePreview } from "@/components/froshyar/invoice-preview";
 import { SettingsScreen } from "@/components/froshyar/settings-screen";
 import { AboutScreen } from "@/components/froshyar/about-screen";
 import { THEMES } from "@/lib/store";
-
-type Screen =
-  | TabId
-  | "settings"
-  | "about"
-  | "editor"
-  | "preview";
 
 const NAV_SCREENS: Screen[] = ["home", "invoices", "products", "customers"];
 
@@ -48,6 +42,7 @@ export default function Page() {
   const [screen, setScreen] = useState<Screen>("home");
   const [activeInvoiceId, setActiveInvoiceId] = useState<string | null>(null);
   const [editInvoiceId, setEditInvoiceId] = useState<string | null>(null);
+  const [customerFilter, setCustomerFilter] = useState("");
 
   /* تاریخچه نویگیشن برای دکمه برگشت اندروید */
   const historyRef = useRef<Screen[]>([]);
@@ -188,12 +183,24 @@ export default function Page() {
             onNewInvoice={newInvoice}
             onOpenInvoice={openInvoice}
             onEditInvoice={editInvoice}
+            customerFilter={customerFilter}
+            onCustomerFilterChange={setCustomerFilter}
           />
         );
       case "products":
         return <ProductsScreen onNewInvoice={newInvoice} />;
       case "customers":
         return <CustomersScreen />;
+      case "balances":
+        return (
+          <BalancesScreen
+            onBack={() => back("home")}
+            onViewCustomerInvoices={(name) => {
+              setCustomerFilter(name);
+              go("invoices");
+            }}
+          />
+        );
       case "settings":
         return <SettingsScreen onBack={() => back("home")} />;
       case "about":
@@ -245,12 +252,13 @@ export default function Page() {
           </motion.div>
         </AnimatePresence>
 
-        {NAV_SCREENS.includes(screen) && (
+        {NAV_SCREENS.includes(screen as Screen) && (
           <BottomNav
             active={screen as TabId}
             onTab={(t) => go(t)}
             onSettings={() => go("settings")}
             onAbout={() => go("about")}
+            onBalances={() => go("balances")}
           />
         )}
       </div>
