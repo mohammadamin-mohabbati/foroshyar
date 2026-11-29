@@ -1,17 +1,62 @@
-/* تولید همه آیکون‌ها و اسپلش‌ها از لوگوی اصلی فروش‌یار — با sharp */
+/* تولید همه آیکون‌ها و اسپلش‌ها از لوگوی اصلی فروش‌یار — با sharp
+   نسخه ۲: آیکون جدید (ماشین‌حساب + فاکتور + سکه) با حذف خودکار
+   حاشیه مشکی/شفاف دور تصویر تا در قاب‌های مربعی و گرد اندروید تمیز دیده شود */
 import sharp from "sharp";
 import { mkdirSync } from "fs";
 
-const SRC = "/home/z/my-project/upload/pasted_image_1792756984398.png";
+const SRC = "/home/z/my-project/upload/pasted_image_1795969706371.png";
+const CLEAN = "/tmp/froshyar-icon-src.png"; // نسخه برش‌خورده بدون حاشیه
 const PUB = "/home/z/my-project/public";
 const ASSETS = "/home/z/my-project/assets";
 const APP = "/home/z/my-project/src/app";
 
 mkdirSync(ASSETS, { recursive: true });
 
-const logo = sharp(SRC);
+/* ---------- مرحله ۱: حذف گوشه‌های مشکی دور آیکون اسکوِرکل ----------
+   آیکون یک مربع گردگوشه است که لبه‌هایش تا وسط هر ضلع می‌رسند و فقط
+   بیرونِ کمانِ چهار گوشه مشکی است. شعاع گوشه از سطر/ستون لبه تشخیص
+   داده می‌شود و یک مربع مرکزی به اندازه‌ی کافی برش می‌خورد تا هیچ
+   پیکسل مشکی باقی نماند (خروجی: تمام‌سبز، بدون حاشیه). */
+{
+  const { data, info } = await sharp(SRC)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const { width: W, height: H, channels: CH } = info;
+  const maxCh = (x, y) => {
+    const i = (y * W + x) * CH;
+    return Math.max(data[i], data[i + 1], data[i + 2]);
+  };
+  // شعاع گوشه = فاصله‌ی گوشه تا محل رسیدن کمان به لبه (روی سطر/ستون ۰)
+  let radius = 0;
+  for (let x = 0; x < Math.floor(W / 2); x++) {
+    if (maxCh(x, 0) > 26) { radius = Math.max(radius, x); break; }
+  }
+  for (let y = 0; y < Math.floor(H / 2); y++) {
+    if (maxCh(0, y) > 26) { radius = Math.max(radius, y); break; }
+  }
+  // کوچک‌ترین برش مرکزی که گوشه‌اش داخل کمان باشد: d ≥ r×(1−1/√2)
+  let d = Math.max(2, Math.ceil(radius * (1 - 1 / Math.SQRT2)) + 4);
 
-// رنگ پس‌زمینه لوگو (پیکسل گوشه تصویر) برای آیکون ماسک‌شونده
+  // برش با اعتبارسنجی: گوشه‌های خروجی باید واقعاً سبز باشند
+  const cornerOk = (left, top, w, h) =>
+    maxCh(left + 2, top + 2) > 26 &&
+    maxCh(left + w - 3, top + 2) > 26 &&
+    maxCh(left + 2, top + h - 3) > 26 &&
+    maxCh(left + w - 3, top + h - 3) > 26;
+
+  let left = d, top = d, w = W - 2 * d, h = H - 2 * d;
+  for (let tries = 0; tries < 12 && !cornerOk(left, top, w, h); tries++) {
+    d += 8;
+    left = d; top = d; w = W - 2 * d; h = H - 2 * d;
+  }
+  await sharp(SRC).extract({ left, top, width: w, height: h }).png().toFile(CLEAN);
+  console.log(`شعاع گوشه: ${radius}px — برش حاشیه: ${W}x${H} → ${w}x${h} (حاشیه ${d}px)`);
+}
+
+const logo = sharp(CLEAN);
+
+// رنگ پس‌زمینه لوگو (پیکسل گوشه تصویر برش‌خورده) برای آیکون ماسک‌شونده
 const { data, info } = await logo
   .clone()
   .extract({ left: 6, top: 6, width: 1, height: 1 })
@@ -22,7 +67,7 @@ console.log("logo background:", bg, "size:", info.width + "x" + info.height);
 
 // ---------- آیکون‌های PWA و وب ----------
 async function square(size, out) {
-  await sharp(SRC).resize(size, size, { fit: "cover" }).png().toFile(out);
+  await sharp(CLEAN).resize(size, size, { fit: "cover" }).png().toFile(out);
 }
 await square(1024, `${ASSETS}/icon.png`); // منبع @capacitor/assets
 await square(512, `${PUB}/icon-512.png`);
@@ -42,7 +87,7 @@ await sharp({
 })
   .composite([
     {
-      input: await sharp(SRC).resize(inner, inner).png().toBuffer(),
+      input: await sharp(CLEAN).resize(inner, inner).png().toBuffer(),
       left: pad,
       top: pad,
     },
@@ -63,7 +108,7 @@ await sharp({
 })
   .composite([
     {
-      input: await sharp(SRC).resize(fg, fg).png().toBuffer(),
+      input: await sharp(CLEAN).resize(fg, fg).png().toBuffer(),
       left: fgPad,
       top: fgPad,
     },
@@ -81,7 +126,7 @@ for (const name of ["splash.png", "splash-dark.png"]) {
   })
     .composite([
       {
-        input: await sharp(SRC).resize(sl, sl).png().toBuffer(),
+        input: await sharp(CLEAN).resize(sl, sl).png().toBuffer(),
         left: slPad,
         top: slPad,
       },

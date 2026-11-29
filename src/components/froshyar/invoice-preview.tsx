@@ -13,6 +13,8 @@ import {
   Pencil,
   Printer,
   Share2,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -53,6 +55,7 @@ export function InvoicePreview({
 }) {
   const paperRef = useRef<HTMLDivElement>(null);
   const fitWrapRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<HTMLDivElement>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [busy, setBusy] = useState<ExportFormat | null>(null);
   const invoice = useStore((s) => s.invoices.find((i) => i.id === invoiceId));
@@ -61,11 +64,27 @@ export function InvoicePreview({
   const [captionDraft, setCaptionDraft] = useState<string | null>(null);
   const isNative = Capacitor.isNativePlatform();
 
-  /* پیش‌نمایش عمودی = عیناً همان برگه خروجی (هم‌عرض کلون خروجی، ۶۴۰px)
+  /* پیش‌نمایش عمودی = عیناً همان برگه خروجی (هم‌عرض کلون خروجی، ۵۶۰px)
      با مقیاس‌شدن به عرض صفحه — چیزی که می‌بینید دقیقاً همان چیزی است
-     که در خروجی PNG/JPG/PDF چاپ می‌شود */
+     که در خروجی PNG/JPG/PDF چاپ می‌شود
+     + بزرگ‌نمایی دلخواه (پینچ دو انگشت / دکمه / دوبار-ضربه) قبل از اشتراک */
   const [fitScale, setFitScale] = useState(1);
   const [paperH, setPaperH] = useState(0);
+  const [zoom, setZoom] = useState(1);
+  const zoomRef = useRef(1);
+
+  const MIN_ZOOM = 1;
+  const MAX_ZOOM = 4;
+
+  function clampZoom(z: number) {
+    return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+  }
+
+  function applyZoom(z: number) {
+    const next = clampZoom(z);
+    zoomRef.current = next;
+    setZoom(next);
+  }
 
   useEffect(() => {
     if (orientation !== "portrait") return;
@@ -90,6 +109,90 @@ export function InvoicePreview({
       ro2?.disconnect();
     };
   }, [orientation, invoice]);
+
+  /* ریست بزرگ‌نمایی با تغییر فاکتور یا جهت برگه */
+  useEffect(() => {
+    applyZoom(1);
+  }, [invoiceId, orientation]);
+
+  /* بزرگ‌نمایی با پینچ دو انگشت + دوبار-ضربه + چرخ موس با Ctrl
+     — شنونده‌های بومی غیرفعال-همزمان تا preventDefault کار کند */
+  useEffect(() => {
+    if (orientation !== "portrait") return;
+    const el = viewRef.current;
+    if (!el) return;
+
+    let pinch: { dist: number; zoom: number } | null = null;
+    let solo = true; // ژست تک‌انگشتی (برای تشخیص دوبار-ضربه)
+    let lastTap = 0;
+    let tapX = 0;
+    let tapY = 0;
+
+    const touchDist = (t: TouchList) =>
+      Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length >= 2) {
+        solo = false;
+        pinch = { dist: touchDist(e.touches), zoom: zoomRef.current };
+      } else {
+        solo = true;
+        tapX = e.touches[0].clientX;
+        tapY = e.touches[0].clientY;
+      }
+    };
+
+    const onMove = (e: TouchEvent) => {
+      if (e.touches.length >= 2 && pinch && pinch.dist > 0) {
+        e.preventDefault();
+        const next = clampZoom(pinch.zoom * (touchDist(e.touches) / pinch.dist));
+        zoomRef.current = next;
+        setZoom(next);
+      } else if (
+        e.touches.length === 1 &&
+        Math.hypot(e.touches[0].clientX - tapX, e.touches[0].clientY - tapY) > 12
+      ) {
+        solo = false; // کشیدن، نه ضربه
+      }
+    };
+
+    const onEnd = () => {
+      pinch = null;
+      if (solo) {
+        const now = Date.now();
+        if (now - lastTap < 320) {
+          // دوبار-ضربه: بین «جای‌گیری عرض» و «بزرگ ۲.۵ برابر» جابه‌جا شو
+          const target = zoomRef.current > 1.05 ? 1 : 2.5;
+          zoomRef.current = target;
+          setZoom(target);
+          lastTap = 0;
+        } else {
+          lastTap = now;
+        }
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const next = clampZoom(zoomRef.current * (e.deltaY < 0 ? 1.12 : 0.89));
+      zoomRef.current = next;
+      setZoom(next);
+    };
+
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchmove", onMove, { passive: false });
+    el.addEventListener("touchend", onEnd);
+    el.addEventListener("touchcancel", onEnd);
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchmove", onMove);
+      el.removeEventListener("touchend", onEnd);
+      el.removeEventListener("touchcancel", onEnd);
+      el.removeEventListener("wheel", onWheel);
+    };
+  }, [orientation]);
 
   if (!invoice) {
     return (
@@ -202,19 +305,69 @@ export function InvoicePreview({
           </div>
         ) : (
           <div ref={fitWrapRef} className="w-full">
+            <p className="mb-2 flex items-center justify-center gap-1.5 rounded-full bg-tint px-3 py-1 text-center text-[10.5px] font-bold text-[var(--deep)]">
+              پیش‌نمایش خروجی — برای بزرگ‌نمایی دو انگشت را باز کنید یا دوبار ضربه بزنید
+            </p>
             <div
-              className="overflow-hidden"
-              style={paperH > 0 && fitScale > 0 ? { height: paperH * fitScale } : undefined}
+              ref={viewRef}
+              className="overflow-x-auto pb-2"
+              style={{ touchAction: "pan-x pan-y" }}
             >
+              {/* جای‌گیر مقیاس‌شده — عرض/ارتفاعش با زوم بزرگ‌تر می‌شود تا اسکرول افقی فعال شود */}
               <div
                 style={{
-                  width: PORTRAIT_PAPER_WIDTH,
-                  transform: `scale(${fitScale})`,
-                  transformOrigin: "top right",
+                  position: "relative",
+                  width: zoom > 1.001 ? `${zoom * 100}%` : "100%",
+                  height:
+                    paperH > 0 && fitScale > 0 ? paperH * fitScale * zoom : undefined,
                 }}
               >
-                <InvoicePaper ref={paperRef} invoice={invoice} orientation="portrait" />
+                <div
+                  style={{
+                    width: PORTRAIT_PAPER_WIDTH,
+                    position: "absolute",
+                    top: 0,
+                    right: 0,
+                    transform: `scale(${fitScale * zoom})`,
+                    transformOrigin: "top right",
+                  }}
+                >
+                  <InvoicePaper ref={paperRef} invoice={invoice} orientation="portrait" />
+                </div>
               </div>
+            </div>
+
+            {/* کنترل بزرگ‌نمایی */}
+            <div className="mt-1 flex items-center justify-center gap-2">
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-11 w-11 rounded-full"
+                onClick={() => applyZoom(zoom - 0.25)}
+                disabled={zoom <= MIN_ZOOM + 0.001}
+                aria-label="کوچک‌نمایی"
+              >
+                <ZoomOut className="h-5 w-5" />
+              </Button>
+              <button
+                type="button"
+                onClick={() => applyZoom(1)}
+                className="h-11 min-w-20 rounded-full bg-tint px-3 text-xs font-extrabold text-brand tabular-nums active:scale-95"
+                aria-label="بازگشت به اندازه معمول"
+                title="بازگشت به اندازه معمول"
+              >
+                {faNum(Math.round(zoom * 100))}٪
+              </button>
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-11 w-11 rounded-full"
+                onClick={() => applyZoom(zoom + 0.25)}
+                disabled={zoom >= MAX_ZOOM - 0.001}
+                aria-label="بزرگ‌نمایی"
+              >
+                <ZoomIn className="h-5 w-5" />
+              </Button>
             </div>
           </div>
         )}
@@ -277,7 +430,7 @@ export function InvoicePreview({
           if (!o) setCaptionDraft(null);
         }}
       >
-        <DrawerContent className="mx-auto max-w-md rounded-t-3xl">
+        <DrawerContent aria-describedby={undefined} className="mx-auto max-w-md rounded-t-3xl">
           <DrawerHeader className="pb-1">
             <DrawerTitle className="text-center text-sm">
               اشتراک‌گذاری فاکتور در چه قالبی؟

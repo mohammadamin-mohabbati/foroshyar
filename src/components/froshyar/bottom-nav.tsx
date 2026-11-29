@@ -85,7 +85,7 @@ export function BottomNav({
               <span className="text-[10px] font-medium">بیشتر</span>
             </button>
           </DrawerTrigger>
-          <DrawerContent className="mx-auto max-w-md">
+          <DrawerContent aria-describedby={undefined} className="mx-auto max-w-md">
             <DrawerHeader className="pb-2">
               <div className="flex items-center gap-3">
                 <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full bg-tint">

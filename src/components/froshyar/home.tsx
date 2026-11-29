@@ -62,23 +62,42 @@ export function HomeScreen({
       .map((i) => (i.customerName || "").trim() || "مشتری عمومی")
   ).size;
 
-  /* فروش ۶ ماه اخیر (شمسی) */
+  /* فروش ۶ ماه اخیر (شمسی)
+     نکته: کلید ماه‌ها از خودِ امروز با تقویم شمسی ساخته می‌شود، نه از
+     ابتدای ماه میلادی — چون اول هر ماه میلادی می‌تواند وسط یک ماه
+     شمسی باشد و در آن صورت فاکتورهای «امروز» به هیچ ماهی نمی‌خوردند
+     و نمودار ناپدید می‌شد (باگ مرزی تقویم، رفع شد). */
   const monthlyBars = useMemo(() => {
-    const keyFmt = new Intl.DateTimeFormat("fa-IR-u-nu-latn", {
-      year: "numeric",
-      month: "2-digit",
-    });
-    const labelFmt = new Intl.DateTimeFormat("fa-IR", { month: "long" });
-    const now = new Date();
+    const FA_MONTHS = [
+      "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
+      "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند",
+    ];
+    const ymOf = (d: Date): { y: number; m: number } => {
+      const parts = new Intl.DateTimeFormat("en-US-u-ca-persian-nu-latn", {
+        year: "numeric",
+        month: "2-digit",
+      }).formatToParts(d);
+      const get = (t: string) =>
+        Number(parts.find((p) => p.type === t)?.value?.replace(/[^\d]/g, ""));
+      return { y: get("year"), m: get("month") };
+    };
+    const keyOf = (y: number, m: number) => `${y}/${String(m).padStart(2, "0")}`;
+
+    const { y: cy, m: cm } = ymOf(new Date());
     const months: { key: string; label: string; sum: number }[] = [];
     for (let i = 5; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      months.push({ key: keyFmt.format(d), label: labelFmt.format(d), sum: 0 });
+      let y2 = cy;
+      let m2 = cm - i;
+      while (m2 <= 0) {
+        m2 += 12;
+        y2 -= 1;
+      }
+      months.push({ key: keyOf(y2, m2), label: FA_MONTHS[m2 - 1], sum: 0 });
     }
     const byKey = new Map(months.map((m) => [m.key, m]));
     for (const inv of invoices) {
-      const k = keyFmt.format(new Date(inv.createdAt));
-      const m = byKey.get(k);
+      const { y: iy, m: im } = ymOf(new Date(inv.createdAt));
+      const m = byKey.get(keyOf(iy, im));
       if (m) m.sum += invoiceTotals(inv).total;
     }
     return months;
@@ -193,13 +212,18 @@ export function HomeScreen({
                     ? Math.max(4, Math.round((m.sum / monthlyMax) * 100))
                     : 4;
                 return (
-                  <div key={m.key} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
-                    <span
-                      className="w-full max-w-7 rounded-t-lg bg-gradient-to-t from-brand to-[var(--brand)] transition-all"
-                      style={{ height: `${h}%` }}
-                      title={m.sum > 0 ? faMoney(m.sum, profile.currency) : "بدون فروش"}
-                      aria-label={`${m.label}: ${faMoney(m.sum, profile.currency)}`}
-                    />
+                  /* ستون با ارتفاع قطعی (h-full) تا ارتفاع درصدی میله واقعاً
+                     محاسبه شود — قبلاً والد ارتفاع قطعی نداشت و میله‌ها
+                     همیشه صفر پیکسل بودند و دیده نمی‌شدند */
+                  <div key={m.key} className="flex h-full min-w-0 flex-1 flex-col items-center gap-1.5">
+                    <div className="flex w-full flex-1 items-end justify-center">
+                      <span
+                        className="w-full max-w-7 rounded-t-lg bg-gradient-to-t from-brand to-[var(--brand)] transition-all"
+                        style={{ height: `${h}%` }}
+                        title={m.sum > 0 ? faMoney(m.sum, profile.currency) : "بدون فروش"}
+                        aria-label={`${m.label}: ${faMoney(m.sum, profile.currency)}`}
+                      />
+                    </div>
                     <span className="truncate text-[9px] font-bold text-muted-foreground">
                       {m.label}
                     </span>

@@ -5,7 +5,6 @@
 import { useRef, useState } from "react";
 import {
   Check,
-  CloudOff,
   CreditCard,
   FileSpreadsheet,
   Moon,
@@ -643,11 +642,6 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             </AlertDialog>
           </div>
         </section>
-
-        <p className="flex items-center justify-center gap-1.5 pb-2 text-[11px] text-muted-foreground">
-          <CloudOff className="h-3.5 w-3.5" />
-          تغییرات به‌صورت خودکار روی دستگاه شما ذخیره می‌شوند
-        </p>
       </div>
       {/* دیالوگ تایید بازیابی */}
       <AlertDialog open={restoreOpen} onOpenChange={setRestoreOpen}>

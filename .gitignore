@@ -74,3 +74,4 @@ android/local.properties
 # فایل‌های داخلی سندباکس — نباید به گیت‌هاب بروند
 .zscripts/
 src/app/api/
+tool-results/

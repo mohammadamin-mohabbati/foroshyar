@@ -106,7 +106,7 @@ export function buildBackup(): BackupFile {
   return {
     app: "froshyar",
     schema: BACKUP_SCHEMA,
-    version: process.env.NEXT_PUBLIC_APP_VERSION || "1.1.0",
+    version: process.env.NEXT_PUBLIC_APP_VERSION || "1.1.1",
     exportedAt: new Date().toISOString(),
     data: {
       profile: s.profile,

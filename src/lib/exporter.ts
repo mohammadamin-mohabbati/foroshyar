@@ -20,12 +20,12 @@ import type { ExportOrientation } from "@/lib/store";
 export type ExportFormat = "png" | "jpg" | "pdf";
 
 /* عرض برگه خروجی
-   عمودی: ۶۴۰px — عمداً باریک‌تر از A4 واقعی (۷۹۴px)؛ چون اندازه‌ی متن‌ها
+   عمودی: ۵۶۰px — عمداً باریک‌تر از A4 واقعی (۷۹۴px)؛ چون اندازه‌ی متن‌ها
    ثابت است، برگه‌ی باریک‌تر یعنی محتوا کل عرض برگه را پر می‌کند و فضای
    خالی کمتری دور جدول و اطلاعات می‌ماند (در PDF هم‌عرض برگه‌ی A4 جا
    می‌گیرد و متن درشت‌تر و پرتر دیده می‌شود).
    افقی: معادل A4 افقی با ۹۶dpi */
-export const PORTRAIT_PAPER_WIDTH = 640;
+export const PORTRAIT_PAPER_WIDTH = 560;
 
 const EXPORT_WIDTH: Record<ExportOrientation, number> = {
   portrait: PORTRAIT_PAPER_WIDTH,
