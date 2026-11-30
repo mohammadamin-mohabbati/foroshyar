@@ -262,7 +262,7 @@ export function InvoicePreview({
   async function copyCaption() {
     try {
       await navigator.clipboard.writeText(activeCaption);
-      toast.success("کپشن کپی شد — در پیام‌رسان Paste کنید");
+      toast.success("کپشن کپی شد؛ در پیام‌رسان بچسبانید");
     } catch {
       toast.error("کپی ممکن نشد");
     }
@@ -295,7 +295,7 @@ export function InvoicePreview({
         {orientation === "landscape" ? (
           <div className="space-y-2">
             <p className="flex items-center justify-center gap-1.5 rounded-full bg-tint px-3 py-1 text-center text-[10.5px] font-bold text-[var(--deep)]">
-              حالت افقی — برگه A4 افقی؛ برای دیدن تمام عرض بکشید
+              حالت افقی — برای دیدن تمام عرض بکشید
             </p>
             <div className="overflow-x-auto pb-2">
               <div className="w-[1123px] max-w-none">
@@ -306,7 +306,7 @@ export function InvoicePreview({
         ) : (
           <div ref={fitWrapRef} className="w-full">
             <p className="mb-2 flex items-center justify-center gap-1.5 rounded-full bg-tint px-3 py-1 text-center text-[10.5px] font-bold text-[var(--deep)]">
-              پیش‌نمایش خروجی — برای بزرگ‌نمایی دو انگشت را باز کنید یا دوبار ضربه بزنید
+              برای بزرگ‌نمایی، دو انگشت را باز کنید یا دوبار ضربه بزنید
             </p>
             <div
               ref={viewRef}
@@ -440,7 +440,7 @@ export function InvoicePreview({
             <ShareOption
               icon={ImageIcon}
               title="PNG"
-              subtitle="تصویر باکیفیت"
+              subtitle="کیفیت بالا"
               onClick={() => runShare("png")}
               busy={busy === "png"}
               disabled={!!busy}
@@ -456,7 +456,7 @@ export function InvoicePreview({
             <ShareOption
               icon={FileText}
               title="PDF"
-              subtitle="سند رسمی"
+              subtitle="مناسب چاپ"
               onClick={() => runShare("pdf")}
               busy={busy === "pdf"}
               disabled={!!busy}
@@ -483,8 +483,7 @@ export function InvoicePreview({
               className="w-full resize-none rounded-xl border bg-muted/40 px-3 py-2 text-xs leading-6 outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring"
             />
             <p className="text-[10px] leading-4 text-muted-foreground">
-              متن پیش‌فرض از تنظیمات می‌آید؛ همین‌جا هم می‌توانید برای این ارسال تغییرش دهید.
-              اگر در بعضی اپ‌ها فایل نیامد، متن را خالی کنید و از «کپی کپشن» استفاده کنید.
+              متن همراه فایل ارسال می‌شود؛ اگر فایل در بعضی اپ‌ها نیامد، از «کپی کپشن» استفاده کنید.
             </p>
           </div>
         </DrawerContent>

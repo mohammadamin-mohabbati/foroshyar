@@ -6,6 +6,7 @@ import { Capacitor } from "@capacitor/core";
 import { Filesystem, Directory } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
 import { faDate, faMoney, faNum } from "@/lib/persian";
+import pkg from "../../package.json";
 import {
   invoiceTotals,
   remainingOf,
@@ -106,7 +107,7 @@ export function buildBackup(): BackupFile {
   return {
     app: "froshyar",
     schema: BACKUP_SCHEMA,
-    version: process.env.NEXT_PUBLIC_APP_VERSION || "1.1.1",
+    version: process.env.NEXT_PUBLIC_APP_VERSION || pkg.version,
     exportedAt: new Date().toISOString(),
     data: {
       profile: s.profile,
@@ -129,10 +130,151 @@ export function validateBackup(raw: unknown): { data: BackupFile["data"] } | str
     const data = obj.data as BackupFile["data"] | undefined;
     if (!data || typeof data !== "object") return "فایل پشتیبان ناقص است";
     if (data.invoices && !Array.isArray(data.invoices)) return "فایل پشتیبان ناقص است";
-    return { data };
+    return { data: sanitizeBackupData(data) };
   } catch {
     return "خواندن فایل ممکن نشد";
   }
+}
+
+/* ---------------- پاک‌سازی امن داده‌های پشتیبان ----------------
+   فایل پشتیبان ورودیِ نامعتبر (خراب، دستکاری‌شده یا از نسخه دیگر) نباید
+   بتواند داده برنامه را خراب کند یا کلیدهای خطرناک (مثل __proto__)
+   وارد ساختار کند. همه‌چیز با لیست سفید بازسازی می‌شود — هر فیلدی که
+   نوع یا محدوده معتبر نداشته باشد حذف یا به پیش‌فرض برمی‌گردد. */
+
+const MAX_TEXT = 300;
+const MAX_NOTE = 1000;
+const MAX_DATAURL = 1_500_000; // حدود ۱.۵ مگابایت برای هر تصویر
+const MAX_ROWS = 10_000;
+
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+function asText(v: unknown, max = MAX_TEXT): string {
+  return typeof v === "string" ? v.trim().slice(0, max) : "";
+}
+
+function asDataUrl(v: unknown): string {
+  return typeof v === "string" && v.startsWith("data:image/") && v.length <= MAX_DATAURL ? v : "";
+}
+
+function asNum(v: unknown, min: number, max: number, fallback = 0): number {
+  const n = typeof v === "number" ? v : parseFloat(String(v ?? ""));
+  if (!isFinite(n)) return fallback;
+  return Math.min(Math.max(n, min), max);
+}
+
+function asBool(v: unknown, fallback = false): boolean {
+  return typeof v === "boolean" ? v : fallback;
+}
+
+function asEnum<T extends string>(v: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as T) : fallback;
+}
+
+const THEMES_IDS = ["green", "purple", "pink", "orange", "turquoise", "gold"] as const;
+
+function sanitizeProfile(raw: unknown): Partial<Profile> {
+  if (!isObj(raw)) return {};
+  return {
+    name: asText(raw.name),
+    businessName: asText(raw.businessName),
+    businessPhone: asText(raw.businessPhone, 20),
+    businessAddress: asText(raw.businessAddress, MAX_NOTE),
+    avatar: asDataUrl(raw.avatar),
+    logo: asDataUrl(raw.logo),
+    stamp: asDataUrl(raw.stamp),
+    signature: asDataUrl(raw.signature),
+    cardNumber: asText(raw.cardNumber, 30),
+    accountNumber: asText(raw.accountNumber, 30),
+    sheba: asText(raw.sheba, 30),
+    bankName: asText(raw.bankName, 50),
+    accountHolder: asText(raw.accountHolder, 100),
+    nationalId: asText(raw.nationalId, 12),
+    shareCaption: asText(raw.shareCaption, 500),
+    currency: asEnum(raw.currency, ["toman", "rial"], "toman"),
+    taxEnabled: asBool(raw.taxEnabled),
+    taxRate: asNum(raw.taxRate, 0, 100, 10),
+    invoiceStart: Math.max(1, Math.round(asNum(raw.invoiceStart, 1, 1_000_000, 1))),
+    footerThanks: asText(raw.footerThanks, 200),
+    footerNote: asText(raw.footerNote, 300),
+    exportOrientation: asEnum(raw.exportOrientation, ["portrait", "landscape"], "portrait"),
+    theme: asEnum(raw.theme, THEMES_IDS, "green"),
+    dark: asBool(raw.dark),
+    onboarded: asBool(raw.onboarded),
+  };
+}
+
+function sanitizeItem(raw: unknown): InvoiceItem | null {
+  if (!isObj(raw)) return null;
+  const name = asText(raw.name, 200);
+  if (!name) return null;
+  return {
+    id: asText(raw.id, 64) || crypto.randomUUID(),
+    name,
+    price: asNum(raw.price, 0, 1e12),
+    qty: asNum(raw.qty, 0, 1e7, 1),
+    unit: asText(raw.unit, 20),
+  };
+}
+
+function sanitizeInvoice(raw: unknown): Invoice | null {
+  if (!isObj(raw)) return null;
+  const items = Array.isArray(raw.items) ? raw.items.slice(0, 500).map(sanitizeItem).filter(Boolean) as InvoiceItem[] : [];
+  if (items.length === 0) return null; // فاکتور بدون قلم معتبر نیست
+  return {
+    id: asText(raw.id, 64) || crypto.randomUUID(),
+    number: asText(raw.number, 20),
+    customerName: asText(raw.customerName),
+    customerPhone: asText(raw.customerPhone, 20),
+    items,
+    discountType: asEnum(raw.discountType, ["percent", "amount"], "amount"),
+    discountValue: asNum(raw.discountValue, 0, 1e12),
+    taxEnabled: asBool(raw.taxEnabled),
+    taxRate: asNum(raw.taxRate, 0, 100, 10),
+    status: asEnum(raw.status, ["paid", "pending"], "pending"),
+    paidAmount: asNum(raw.paidAmount, 0, 1e12),
+    note: asText(raw.note, MAX_NOTE),
+    createdAt: asNum(raw.createdAt, 0, Date.now() + 86_400_000, Date.now()),
+  };
+}
+
+function sanitizeProduct(raw: unknown): Product | null {
+  if (!isObj(raw)) return null;
+  const name = asText(raw.name, 200);
+  if (!name) return null;
+  return {
+    id: asText(raw.id, 64) || crypto.randomUUID(),
+    name,
+    price: asNum(raw.price, 0, 1e12),
+    type: asEnum(raw.type, ["goods", "service"], "goods"),
+    unit: asText(raw.unit, 20),
+    createdAt: asNum(raw.createdAt, 0, Date.now() + 86_400_000, Date.now()),
+  };
+}
+
+function sanitizeCustomer(raw: unknown): Customer | null {
+  if (!isObj(raw)) return null;
+  const name = asText(raw.name, 200);
+  if (!name) return null;
+  return {
+    id: asText(raw.id, 64) || crypto.randomUUID(),
+    name,
+    phone: asText(raw.phone, 20),
+    createdAt: asNum(raw.createdAt, 0, Date.now() + 86_400_000, Date.now()),
+  };
+}
+
+/** پاک‌سازی کامل داده پشتیبان — خروجی همیشه ساختار سالم */
+function sanitizeBackupData(data: Record<string, unknown>): BackupFile["data"] {
+  const arr = (v: unknown, fn: (x: unknown) => unknown, max = MAX_ROWS) =>
+    Array.isArray(v) ? v.slice(0, max).map(fn).filter(Boolean) : undefined;
+  return {
+    profile: isObj(data.profile) ? sanitizeProfile(data.profile) : undefined,
+    invoices: arr(data.invoices, sanitizeInvoice),
+    products: arr(data.products, sanitizeProduct),
+    customers: arr(data.customers, sanitizeCustomer),
+  };
 }
 
 export function backupFileName(): string {
@@ -322,7 +464,7 @@ export function settlementMessage(
 ): string {
   const shop = profile.businessName.trim() || profile.name.trim() || "فروشگاه ما";
   return [
-    `سلام ${b.name} عزیز`,
+    `سلام ${b.name}؛`,
     "",
     `مانده حساب شما در ${shop}:`,
     `جمع فاکتورها (${faNum(b.invoiceCount)} فاکتور): ${faMoney(b.totalSum, profile.currency)}`,
@@ -330,7 +472,7 @@ export function settlementMessage(
     `مانده: ${faMoney(b.remaining, profile.currency)}`,
     "",
     "لطفاً جهت تسویه حساب اقدام بفرمایید.",
-    "با تشکر 🙏",
+    "با تشکر",
   ].join("\n");
 }
 

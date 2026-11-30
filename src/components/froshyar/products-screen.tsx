@@ -25,7 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { faMoney, toFa } from "@/lib/persian";
 import { useStore, type Product, type ProductType } from "@/lib/store";
-import { EmptyState, FilterChip, MoneyInput, TypeBadge } from "./ui-bits";
+import { EmptyState, Fab, FilterChip, MoneyInput, TypeBadge } from "./ui-bits";
 import { toast } from "sonner";
 
 const UNITS = ["عدد", "کیلوگرم", "متر", "متر مربع", "لیتر", "بسته", "ساعت", "نفر"];
@@ -134,7 +134,7 @@ export function ProductsScreen({ onNewInvoice }: { onNewInvoice: () => void }) {
             title={products.length === 0 ? "هنوز کالایی ثبت نشده" : "موردی یافت نشد"}
             subtitle={
               products.length === 0
-                ? "برای صدور سریع فاکتور، کالاها و خدمات خود را اینجا ثبت کنید"
+                ? "کالاها و خدمات خود را برای استفاده در فاکتور ثبت کنید"
                 : "عبارت دیگری را جستجو کنید یا فیلتر را تغییر دهید"
             }
             action={
@@ -192,16 +192,13 @@ export function ProductsScreen({ onNewInvoice }: { onNewInvoice: () => void }) {
 
       {/* دکمه شناور افزودن */}
       {products.length > 0 && (
-        <button
-          onClick={openNew}
-          className="fixed bottom-24 right-1/2 z-40 flex translate-x-[calc(min(28rem,100vw)/2-1.5rem)] items-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-bold text-primary-foreground shadow-xl shadow-primary/30 active:scale-95"
-        >
-          <Plus className="h-5 w-5" />
+        <Fab onClick={openNew} label="افزودن کالا جدید">
           افزودن کالا
-        </button>
+        </Fab>
       )}
 
-      {/* دیالوگ افزودن/ویرایش */}      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+      {/* دیالوگ افزودن/ویرایش */}
+      <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <DialogContent aria-describedby={undefined} className="mx-auto max-w-md rounded-3xl">
           <DialogHeader>
             <DialogTitle>{editing ? "ویرایش کالا" : "افزودن کالا یا خدمات"}</DialogTitle>
@@ -219,7 +216,7 @@ export function ProductsScreen({ onNewInvoice }: { onNewInvoice: () => void }) {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="p-price">قیمت (تومان/ریال طبق تنظیمات)</Label>
+              <Label htmlFor="p-price">قیمت</Label>
               <MoneyInput
                 value={price}
                 onChange={setPrice}

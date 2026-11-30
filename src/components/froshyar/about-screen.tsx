@@ -36,7 +36,6 @@ export function AboutScreen({ onBack }: { onBack: () => void }) {
             className="mx-auto h-24 w-24 rounded-3xl object-cover shadow-2xl shadow-black/30"
           />
           <h1 className="mt-4 text-2xl font-extrabold">فروش‌یار</h1>
-          <p className="mt-1 text-xs text-white/80">صدور فاکتور، ساده و سریع</p>
           <span
             dir="ltr"
             className="mt-3 inline-block rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold tracking-wide"
@@ -81,7 +80,7 @@ export function AboutScreen({ onBack }: { onBack: () => void }) {
         </section>
 
         <p className="pb-2 text-center text-[11px] text-muted-foreground">
-          فروش‌یار — همراه فروشندگان ایرانی
+          © فروش‌یار — تمامی حقوق محفوظ است
         </p>
       </div>
     </div>

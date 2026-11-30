@@ -25,7 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toFa } from "@/lib/persian";
 import { useStore, type Customer } from "@/lib/store";
-import { EmptyState } from "./ui-bits";
+import { EmptyState, Fab } from "./ui-bits";
 import { toast } from "sonner";
 
 export function CustomersScreen() {
@@ -109,7 +109,7 @@ export function CustomersScreen() {
             title={customers.length === 0 ? "هنوز مشتری ثبت نشده" : "موردی یافت نشد"}
             subtitle={
               customers.length === 0
-                ? "با ثبت مشتری‌ها، صدور فاکتور سریع‌تر می‌شود"
+                ? "اطلاعات تماس مشتریان را برای صدور فاکتور ثبت کنید"
                 : "عبارت دیگری را جستجو کنید"
             }
             action={
@@ -164,13 +164,9 @@ export function CustomersScreen() {
       </div>
 
       {customers.length > 0 && (
-        <button
-          onClick={openNew}
-          className="fixed bottom-24 right-1/2 z-40 flex translate-x-[calc(min(28rem,100vw)/2-1.5rem)] items-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-bold text-primary-foreground shadow-xl shadow-primary/30 active:scale-95"
-        >
-          <Plus className="h-5 w-5" />
+        <Fab onClick={openNew} label="افزودن مشتری جدید">
           افزودن مشتری
-        </button>
+        </Fab>
       )}
 
       <Dialog open={formOpen} onOpenChange={setFormOpen}>

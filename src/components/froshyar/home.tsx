@@ -13,7 +13,7 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import { faMoney, faNum, isSameDay } from "@/lib/persian";
+import { faDate, faMoney, faNum, isSameDay } from "@/lib/persian";
 import {
   invoiceTotals,
   totalOutstanding,
@@ -148,8 +148,8 @@ export function HomeScreen({
               className={cn(
                 "flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold",
                 diffPercent >= 0
-                  ? "bg-[#E6F4EF] text-[#0F8A6B] dark:bg-[rgba(20,163,133,0.16)] dark:text-[#7DD3B9]"
-                  : "bg-[#FEE2E2] text-[#B91C1C] dark:bg-[rgba(239,68,68,0.16)] dark:text-[#FCA5A5]"
+                  ? "bg-success-soft text-success"
+                  : "bg-danger-soft text-danger-text"
               )}
             >
               {diffPercent >= 0 ? (
@@ -172,20 +172,20 @@ export function HomeScreen({
         <section aria-label="مانده حساب مشتریان" className="mt-3 px-4">
           <button
             onClick={() => onTab("balances")}
-            className="flex w-full items-center gap-3 rounded-2xl border border-[#FDE68A] bg-gradient-to-l from-[#FFFBEB] to-[#FEF3C7] p-4 text-right transition-transform active:scale-[0.99] dark:border-[rgba(217,119,6,0.35)] dark:from-[rgba(217,119,6,0.08)] dark:to-[rgba(217,119,6,0.14)]"
+            className="flex w-full items-center gap-3 rounded-2xl border border-warning/40 bg-gradient-to-l from-warning-soft/60 to-warning-soft p-4 text-right transition-transform active:scale-[0.99]"
           >
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/70 shadow-sm dark:bg-white/10">
-              <Wallet className="h-6 w-6 text-[#B45309] dark:text-[#FCD34D]" />
+              <Wallet className="h-6 w-6 text-warning" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-xs font-bold text-[#92400E] dark:text-[#FCD34D]">
+              <span className="block text-xs font-bold text-warning-strong">
                 مانده حساب مشتریان ({faNum(debtorCount)} مشتری)
               </span>
-              <span className="mt-0.5 block text-lg font-black tabular-nums text-[#B45309] dark:text-[#FCD34D]">
+              <span className="mt-0.5 block text-lg font-extrabold tabular-nums text-warning">
                 {faMoney(outstandingSum, profile.currency)}
               </span>
             </span>
-            <span className="shrink-0 rounded-full bg-[#B45309] px-3 py-1.5 text-[10.5px] font-bold text-white dark:bg-[#FCD34D] dark:text-[#78350F]">
+            <span className="shrink-0 rounded-full bg-warning px-3 py-1.5 text-[10.5px] font-bold text-warning-contrast">
               مشاهده
             </span>
           </button>
@@ -314,11 +314,7 @@ function QuickAction({
 function RecentCard({ inv, onOpen }: { inv: Invoice; onOpen: () => void }) {
   const currency = useStore((s) => s.profile.currency);
   const total = invoiceTotals(inv).total;
-  const date = new Intl.DateTimeFormat("fa-IR", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(inv.createdAt));
+  const date = faDate(inv.createdAt);
 
   return (
     <button

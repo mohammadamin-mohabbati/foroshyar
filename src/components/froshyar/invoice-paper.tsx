@@ -70,7 +70,7 @@ export const InvoicePaper = forwardRef<
               className="mx-auto h-16 w-16 rounded-xl object-contain"
             />
           )}
-          <p className="mt-2 text-lg font-black leading-snug text-[var(--deep)]">
+          <p className="mt-2 text-lg font-extrabold leading-snug text-[var(--deep)]">
             {profile.businessName || "نام کسب‌وکار"}
           </p>
           {(profile.businessAddress || profile.businessPhone) && (
@@ -85,13 +85,10 @@ export const InvoicePaper = forwardRef<
           )}
         </div>
 
-        {/* نوار عنوان با فلش‌های تزئینی */}
+        {/* نوار عنوان */}
         <div className="flex items-center justify-between gap-2 bg-gradient-to-l from-[var(--deep)] to-[var(--brand)] px-4 py-2.5 text-white">
           <p className="text-[13px] font-extrabold">فاکتور فروش کالا / خدمات</p>
           <Chevrons />
-          <span className="shrink-0 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold">
-            صفحه ۱ از ۱
-          </span>
         </div>
 
         {/* اطلاعات فاکتور */}
@@ -256,7 +253,7 @@ export const InvoicePaper = forwardRef<
           )}
           <div className="mt-2 flex items-center justify-between rounded-xl bg-gradient-to-l from-[var(--deep)] to-[var(--brand)] px-4 py-3 text-white shadow-sm">
             <span className="text-[12px] font-extrabold">مبلغ قابل پرداخت</span>
-            <span className="text-[13px] font-black tabular-nums">
+            <span className="text-[13px] font-extrabold tabular-nums">
               {faMoney(totals.total, profile.currency)}
             </span>
           </div>

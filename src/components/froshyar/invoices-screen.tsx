@@ -10,7 +10,6 @@ import {
   FileText,
   MoreVertical,
   Pencil,
-  Plus,
   Search,
   Trash2,
 } from "lucide-react";
@@ -46,14 +45,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { faMoney, faNum } from "@/lib/persian";
+import { faDate, faMoney, faNum } from "@/lib/persian";
 import {
   invoiceTotals,
   paymentStateOf,
   useStore,
   type Invoice,
 } from "@/lib/store";
-import { EmptyState, FilterChip, MoneyInput, StatusBadge } from "./ui-bits";
+import { EmptyState, Fab, FilterChip, MoneyInput, StatusBadge } from "./ui-bits";
 import { toast } from "sonner";
 
 type Filter = "all" | "paid" | "partial" | "pending";
@@ -215,7 +214,7 @@ export function InvoicesScreen({
             onClick={() => onCustomerFilterChange?.("")}
             className="flex items-center gap-1.5 rounded-full bg-tint px-3 py-1.5 text-[11px] font-bold text-brand"
           >
-            فاکتورهای «{activeCustomerFilter}» — حذف فیلتر ✕
+            فاکتورهای «{activeCustomerFilter}» — حذف فیلتر
           </button>
         )}
       </div>
@@ -245,11 +244,7 @@ export function InvoicesScreen({
           list.map((inv) => {
             const t = invoiceTotals(inv);
             const state = paymentStateOf(inv);
-            const date = new Intl.DateTimeFormat("fa-IR", {
-              year: "numeric",
-              month: "2-digit",
-              day: "2-digit",
-            }).format(new Date(inv.createdAt));
+            const date = faDate(inv.createdAt);
 
             return (
               <div
@@ -273,7 +268,7 @@ export function InvoicesScreen({
                       <span dir="ltr">{date}</span>
                     </span>
                     {state === "partial" && (
-                      <span className="mt-0.5 block text-[10.5px] font-bold text-[#B45309] dark:text-[#FCD34D]">
+                      <span className="mt-0.5 block text-[10.5px] font-bold text-warning">
                         مانده: {faMoney(t.total - Math.min(inv.paidAmount ?? 0, t.total), currency)}
                       </span>
                     )}
@@ -334,13 +329,9 @@ export function InvoicesScreen({
       </div>
 
       {/* دکمه شناور صدور */}
-      <button
-        onClick={onNewInvoice}
-        className="fixed bottom-24 right-1/2 z-40 flex translate-x-[calc(min(28rem,100vw)/2-1.5rem)] items-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-bold text-primary-foreground shadow-xl shadow-primary/30 active:scale-95"
-      >
-        <Plus className="h-5 w-5" />
+      <Fab onClick={onNewInvoice} label="صدور فاکتور جدید">
         صدور فاکتور
-      </button>
+      </Fab>
 
       {/* دیالوگ ثبت پرداخت */}
       <Dialog open={!!paying} onOpenChange={(o) => !o && setPaying(null)}>

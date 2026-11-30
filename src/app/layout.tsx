@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "فروش‌یار | صدور فاکتور ساده و سریع",
+  title: "فروش‌یار — صدور فاکتور",
   description:
     "برنامه حرفه‌ای صدور فاکتور برای کسب‌وکارها؛ کاملاً آفلاین، بدون نیاز به اینترنت، با فونت فارسی، ۶ تم رنگی و اشتراک‌گذاری فاکتور به صورت PNG، JPG و PDF",
   applicationName: "فروش‌یار",

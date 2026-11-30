@@ -136,11 +136,26 @@ export default function Page() {
 
   const showSplash = !mounted || !hydrated || splash;
 
+  /* توستر یکسان برای همه حالت‌ها — با تم و فونت کامل */
+  const AppToaster = (
+    <Toaster
+      position="top-center"
+      dir="rtl"
+      theme={profile.dark ? "dark" : "light"}
+      toastOptions={{
+        style: {
+          fontFamily: "Vazirmatn, sans-serif",
+          borderRadius: "14px",
+        },
+      }}
+    />
+  );
+
   if (showSplash) {
     return (
       <>
         <Splash />
-        <Toaster position="top-center" dir="rtl" />
+        {AppToaster}
       </>
     );
   }
@@ -149,7 +164,7 @@ export default function Page() {
     return (
       <div className="mx-auto min-h-screen w-full max-w-md bg-background shadow-2xl shadow-black/5 md:border-x">
         <Onboarding />
-        <Toaster position="top-center" dir="rtl" />
+        {AppToaster}
       </div>
     );
   }
@@ -262,17 +277,7 @@ export default function Page() {
           />
         )}
       </div>
-      <Toaster
-        position="top-center"
-        dir="rtl"
-        theme={profile.dark ? "dark" : "light"}
-        toastOptions={{
-          style: {
-            fontFamily: "Vazirmatn, sans-serif",
-            borderRadius: "14px",
-          },
-        }}
-      />
+      {AppToaster}
     </div>
   );
 }

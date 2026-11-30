@@ -29,7 +29,7 @@ export function Onboarding() {
       businessName: business.trim(),
       onboarded: true,
     });
-    toast.success("خوش آمدید! فروش‌یار آماده است");
+    toast.success("پروفایل ذخیره شد");
   }
 
   return (

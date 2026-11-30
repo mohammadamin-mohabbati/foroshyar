@@ -3,7 +3,7 @@
 /* اجزای مشترک رابط کاربری فروش‌یار */
 
 import { useRef, useState } from "react";
-import { Camera, ChevronRight, ImageIcon, Trash2, type LucideIcon } from "lucide-react";
+import { Camera, ChevronRight, ImageIcon, Plus, Trash2, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { fileToDataUrl } from "@/lib/image";
@@ -85,8 +85,8 @@ export function StatusBadge({
       className={cn(
         "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold",
         status === "paid"
-          ? "bg-[#E6F4EF] text-[#0F8A6B] dark:bg-[rgba(20,163,133,0.16)] dark:text-[#7DD3B9]"
-          : "bg-[#FEF3C7] text-[#B45309] dark:bg-[rgba(217,119,6,0.16)] dark:text-[#FCD34D]"
+          ? "bg-success-soft text-success"
+          : "bg-warning-soft text-warning"
       )}
     >
       <span className="h-1.5 w-1.5 rounded-full bg-current" />
@@ -211,7 +211,6 @@ export function AvatarPicker({
           <Camera className="h-3.5 w-3.5" />
         </span>
       </button>
-      <span className="text-xs text-muted-foreground">عکس پروفایل</span>
     </div>
   );
 }
@@ -329,6 +328,30 @@ export function FilterChip({
   );
 }
 
+/* ---------- دکمه شناور ثبت/افزودن ---------- */
+export function Fab({
+  onClick,
+  label,
+  children,
+}: {
+  onClick: () => void;
+  label: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-24 z-40 flex justify-center px-4">
+      <Button
+        onClick={onClick}
+        aria-label={label}
+        className="pointer-events-auto h-14 gap-2 rounded-2xl px-6 text-base font-bold shadow-xl shadow-primary/30 transition-transform active:scale-95"
+      >
+        <Plus className="h-5 w-5" strokeWidth={2.5} />
+        {children}
+      </Button>
+    </div>
+  );
+}
+
 /* ---------- برچسب نوع کالا ---------- */
 export function TypeBadge({ type }: { type: "goods" | "service" }) {
   return (
@@ -336,7 +359,7 @@ export function TypeBadge({ type }: { type: "goods" | "service" }) {
       className={cn(
         "inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold",
         type === "goods"
-          ? "bg-[#FEF3C7] text-[#92400E] dark:bg-[rgba(217,119,6,0.16)] dark:text-[#FCD34D]"
+          ? "bg-warning-soft text-warning-strong"
           : "bg-tint text-brand"
       )}
     >

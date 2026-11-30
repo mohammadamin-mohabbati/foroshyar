@@ -4,7 +4,6 @@
 
 import { useMemo, useState } from "react";
 import {
-  Banknote,
   FileText,
   MessageCircle,
   Search,
@@ -73,7 +72,7 @@ export function BalancesScreen({
     if (res === "shared") {
       toast.success("پیام آماده ارسال شد");
     } else if (res === "copied") {
-      toast.success("پیام کپی شد — در پیام‌رسان Paste کنید");
+      toast.success("پیام کپی شد؛ در پیام‌رسان بچسبانید");
     }
     setMessaging(null);
   }
@@ -95,13 +94,13 @@ export function BalancesScreen({
         {/* خلاصه کل */}
         <section className="rounded-2xl bg-gradient-to-b from-deep to-brand p-5 text-white shadow-lg shadow-primary/20">
           <p className="text-xs text-white/80">مجموع مانده حساب مشتریان</p>
-          <p className="mt-1 text-2xl font-black tabular-nums">
+          <p className="mt-1 text-2xl font-extrabold tabular-nums">
             {faMoney(totalOutstandingSum, profile.currency)}
           </p>
           <p className="mt-1 text-[11px] text-white/75">
             {debtorCount > 0
               ? `${faNum(debtorCount)} مشتری بدهی دارد`
-              : "همه حساب‌ها تسویه شده است 🎉"}
+              : "همه حساب‌ها تسویه شده است"}
           </p>
         </section>
 
@@ -160,12 +159,12 @@ export function BalancesScreen({
                       className={
                         b.remaining > 0
                           ? "text-sm font-extrabold tabular-nums text-destructive"
-                          : "text-sm font-extrabold tabular-nums text-[#0F8A6B] dark:text-[#7DD3B9]"
+                          : "text-sm font-extrabold tabular-nums text-success"
                       }
                     >
                       {b.remaining > 0
                         ? faMoney(b.remaining, profile.currency)
-                        : "تسویه ✓"}
+                        : "تسویه شده"}
                     </p>
                   </div>
                 </div>
@@ -180,7 +179,7 @@ export function BalancesScreen({
                   </div>
                   <div className="flex justify-between gap-1">
                     <span className="text-muted-foreground">پرداخت‌شده</span>
-                    <span className="font-bold tabular-nums text-[#0F8A6B] dark:text-[#7DD3B9]">
+                    <span className="font-bold tabular-nums text-success">
                       {faMoney(b.paidSum, profile.currency)}
                     </span>
                   </div>
@@ -211,11 +210,6 @@ export function BalancesScreen({
           </div>
         )}
 
-        {/* توضیح پایین */}
-        <p className="flex items-center justify-center gap-1.5 pb-2 text-center text-[11px] leading-5 text-muted-foreground">
-          <Banknote className="h-3.5 w-3.5 shrink-0" />
-          مانده هر مشتری از تفاضل جمع فاکتورها و پرداخت‌های ثبت‌شده محاسبه می‌شود
-        </p>
       </div>
 
       {/* دیالوگ پیام تسویه */}

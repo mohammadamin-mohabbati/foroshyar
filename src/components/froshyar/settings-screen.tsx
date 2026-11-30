@@ -192,7 +192,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
                 className="h-11 rounded-xl bg-muted/40"
               />
             </Field>
-            <Field label="شماره تماس کسب‌وکار (روی فاکتور چاپ می‌شود)">
+            <Field label="شماره تماس کسب‌وکار">
               <Input
                 value={profile.businessPhone}
                 onChange={(e) =>
@@ -214,7 +214,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
                 </p>
               ) : (
                 <p className="text-[10.5px] text-muted-foreground">
-                  دقیقاً ۱۱ رقم (موبایل یا ثابت با کد شهر) — بیشتر از ۱۱ رقم پذیرفته نمی‌شود
+                  ۱۱ رقم — موبایل یا ثابت با کد شهر
                 </p>
               )}
             </Field>
@@ -238,14 +238,14 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           <div className="space-y-4">
             <ImagePickRow
               label="لوگو"
-              hint="کنار نام کسب‌وکار، بالای فاکتور"
+              hint="نمایش در بالای فاکتور"
               value={profile.logo}
               onChange={(d) => updateProfile({ logo: d })}
               max={480}
             />
             <ImagePickRow
               label="مهر و امضا"
-              hint="پایین فاکتور، داخل کادر مهر و امضا"
+              hint="نمایش در پایین فاکتور"
               value={profile.stamp || profile.signature}
               onChange={(d) => updateProfile({ stamp: d, signature: "" })}
               max={560}
@@ -260,7 +260,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             اطلاعات پرداخت فاکتور
           </h2>
           <p className="mb-4 text-[11px] text-muted-foreground">
-            اگر پر کنید، در کادر پرداخت فاکتور چاپ می‌شود (اختیاری)
+            این اطلاعات در کادر پرداخت فاکتور نمایش داده می‌شود
           </p>
           <div className="space-y-3">
             <Field label="شماره کارت">
@@ -289,7 +289,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
                 placeholder="0012345678"
               />
               <p className="text-[10.5px] text-muted-foreground">
-                برای ثبت چک صیادی — حداکثر ۱۰ رقم
+                حداکثر ۱۰ رقم
               </p>
             </Field>
             <Field label="شماره شبا (IR خودکار اضافه می‌شود)">
@@ -373,12 +373,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             </div>
 
             <div className="flex items-center justify-between gap-2">
-              <div>
-                <Label className="text-xs font-bold">مالیات بر ارزش افزوده</Label>
-                <p className="text-[11px] text-muted-foreground">
-                  به‌صورت پیش‌فرض روی فاکتورهای جدید اعمال می‌شود
-                </p>
-              </div>
+              <Label className="text-xs font-bold">مالیات بر ارزش افزوده (٪)</Label>
               <div className="flex items-center gap-2">
                 <MoneyInput
                   value={profile.taxRate}
@@ -418,9 +413,6 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
                 className="h-11 rounded-xl bg-muted/40"
                 placeholder="با تشکر از اعتماد شما"
               />
-              <p className="text-[10.5px] leading-5 text-muted-foreground">
-                متن پایین فاکتور — پیش‌فرض: «با تشکر از اعتماد شما»؛ اگر خالی بماند نمایش داده نمی‌شود
-              </p>
             </Field>
 
             <Field label="متن دلخواه اضافه پای فاکتور (اختیاری)">
@@ -428,11 +420,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
                 value={profile.footerNote || ""}
                 onChange={(e) => updateProfile({ footerNote: e.target.value })}
                 className="h-11 rounded-xl bg-muted/40"
-                placeholder="مثلاً: منتظر دیدار بعدی شما هستیم"
+                placeholder="مثلاً: کالای فروخته‌شده تا ۷ روز قابل مرجوع است"
               />
-              <p className="text-[10.5px] leading-5 text-muted-foreground">
-                کنار متن تشکر نمایش داده می‌شود؛ اگر خالی بماند چیزی اضافه نمی‌شود
-              </p>
             </Field>
 
             <Field label="کپشن اشتراک‌گذاری فاکتور">
@@ -444,20 +433,14 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
                 placeholder={DEFAULT_SHARE_CAPTION}
               />
               <p className="text-[10.5px] leading-5 text-muted-foreground">
-                متنی که هنگام اشتراک‌گذاری فایل فاکتور همراهش ارسال می‌شود. از این علامت‌ها استفاده کنید:
+                همراه فایل فاکتور ارسال می‌شود؛ علامت‌ها:
                 {" "}
                 <span dir="ltr" className="font-bold">{"{number} {customer} {total} {date} {shop}"}</span>
-                {" "}— اگر خالی بماند متنی ارسال نمی‌شود.
               </p>
             </Field>
 
             <div className="flex items-center justify-between gap-2">
-              <div>
-                <Label className="text-xs font-bold">جهت برگه خروجی</Label>
-                <p className="text-[11px] text-muted-foreground">
-                  در خروجی PNG ،JPG و PDF اعمال می‌شود
-                </p>
-              </div>
+              <Label className="text-xs font-bold">جهت برگه خروجی</Label>
               <div className="flex overflow-hidden rounded-lg border">
                 {(["portrait", "landscape"] as const).map((o) => (
                   <button
@@ -547,18 +530,15 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
 
         {/* پشتیبان‌گیری و خروجی‌ها */}
         <section className="rounded-2xl border bg-card p-4">
-          <h2 className="mb-1 flex items-center gap-2 text-sm font-extrabold">
+          <h2 className="mb-4 flex items-center gap-2 text-sm font-extrabold">
             <Save className="h-4 w-4 text-brand" />
             پشتیبان‌گیری و خروجی‌ها
           </h2>
-          <p className="mb-4 text-[11px] text-muted-foreground">
-            از اطلاعات نسخه پشتیبان بگیرید یا برای حسابدار خروجی اکسل بگیرید
-          </p>
           <div className="space-y-2">
             <BackupRow
               icon={Save}
               title="نسخه پشتیبان (فایل JSON)"
-              subtitle="همه فاکتورها، مشتریان، کالاها و تنظیمات — برای انتقال به گوشی جدید"
+              subtitle="همه فاکتورها، مشتریان، کالاها و تنظیمات"
               actionLabel="دانلود پشتیبان"
               busy={busySave === "backup"}
               onClick={downloadBackup}
@@ -574,7 +554,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             <BackupRow
               icon={FileSpreadsheet}
               title="خروجی اکسل فاکتورها"
-              subtitle="CSV سازگار با اکسل — با پرداخت‌شده و مانده هر فاکتور"
+              subtitle="با وضعیت پرداخت و مانده هر فاکتور"
               actionLabel="خروجی CSV"
               busy={busySave === "csv-invoices"}
               onClick={exportInvoicesCsv}
@@ -583,7 +563,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             <BackupRow
               icon={FileSpreadsheet}
               title="خروجی اکسل مشتریان"
-              subtitle="مانده حساب هر مشتری — مناسب پیگیری بدهی‌ها"
+              subtitle="مانده حساب هر مشتری"
               actionLabel="خروجی CSV"
               busy={busySave === "csv-customers"}
               onClick={exportCustomersCsv}

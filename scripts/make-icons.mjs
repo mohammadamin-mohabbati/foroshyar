@@ -1,10 +1,10 @@
 /* تولید همه آیکون‌ها و اسپلش‌ها از لوگوی اصلی فروش‌یار — با sharp
-   نسخه ۲: آیکون جدید (ماشین‌حساب + فاکتور + سکه) با حذف خودکار
-   حاشیه مشکی/شفاف دور تصویر تا در قاب‌های مربعی و گرد اندروید تمیز دیده شود */
+   آیکون: تقویم سبز با نشان تیک — حذف خودکار حاشیه مشکی/شفاف دور تصویر
+   تا در قاب‌های مربعی و گرد اندروید تمیز دیده شود */
 import sharp from "sharp";
 import { mkdirSync } from "fs";
 
-const SRC = "/home/z/my-project/upload/pasted_image_1795969706371.png";
+const SRC = "/home/z/my-project/upload/pasted_image_1796031140819.png";
 const CLEAN = "/tmp/froshyar-icon-src.png"; // نسخه برش‌خورده بدون حاشیه
 const PUB = "/home/z/my-project/public";
 const ASSETS = "/home/z/my-project/assets";

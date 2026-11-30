@@ -108,7 +108,7 @@ export function InvoiceEditor({
       restored.customerName.trim() ||
       restored.customerPhone.trim() ||
       restored.note.trim();
-    if (hasContent) toast.info("پیش‌نویس نیمه‌کاره شما بازیابی شد");
+    if (hasContent) toast.info("پیش‌نویس بازیابی شد");
   }, []);
 
   const [search, setSearch] = useState("");
@@ -353,9 +353,6 @@ export function InvoiceEditor({
               aria-label="شماره تماس مشتری — حداکثر ۱۱ رقم"
               className="h-11 rounded-xl bg-muted/40 text-left"
             />
-            <p className="text-[10.5px] text-muted-foreground">
-              حداکثر ۱۱ رقم — اگر پر کنید روی فاکتور چاپ می‌شود
-            </p>
             <Textarea
               value={note}
               onChange={(e) => setNote(e.target.value)}
@@ -566,7 +563,7 @@ export function InvoiceEditor({
               className={cn(
                 "h-10 rounded-xl border text-xs font-bold transition-colors",
                 payState === "pending"
-                  ? "border-[#F59E0B] bg-[#FEF3C7] text-[#B45309] dark:bg-[rgba(217,119,6,0.16)] dark:text-[#FCD34D]"
+                  ? "border-warning/60 bg-warning-soft text-warning"
                   : "text-muted-foreground"
               )}
             >
@@ -584,7 +581,7 @@ export function InvoiceEditor({
               className={cn(
                 "h-10 rounded-xl border text-xs font-bold transition-colors",
                 payState === "partial"
-                  ? "border-[#F59E0B] bg-[#FEF3C7] text-[#B45309] dark:bg-[rgba(217,119,6,0.16)] dark:text-[#FCD34D]"
+                  ? "border-warning/60 bg-warning-soft text-warning"
                   : "text-muted-foreground"
               )}
             >
@@ -654,7 +651,7 @@ export function InvoiceEditor({
               >
                 {liveRemaining > 0
                   ? faMoney(liveRemaining, profile.currency)
-                  : "تسویه شد ✓"}
+                  : "تسویه شده"}
               </span>
             </div>
           </div>

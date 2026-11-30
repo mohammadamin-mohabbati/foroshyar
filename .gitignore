@@ -71,6 +71,14 @@ android/capacitor-cordova-android-plugins/build/
 android/local.properties
 *.keystore.b64
 
+# کلید امضای release — فقط از GitHub Secrets در CI بازسازی می‌شود؛ هرگز در ریپو نیست
+android/keystore/
+android/key.properties
+
+# فایل‌های محلی داده و محیط
+db/*.db
+.env*
+
 # فایل‌های داخلی سندباکس — نباید به گیت‌هاب بروند
 .zscripts/
 src/app/api/

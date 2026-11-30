@@ -77,6 +77,15 @@
   --color-deep: var(--deep);
   --color-brand: var(--brand);
   --color-tint: var(--tint);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-strong: var(--success-strong);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-strong: var(--warning-strong);
+  --color-warning-contrast: var(--warning-contrast);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-text: var(--danger-text);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -121,6 +130,17 @@
   --sidebar-accent-foreground: #0b5d50;
   --sidebar-border: #e3eae7;
   --sidebar-ring: #0f8a6b;
+
+  /* رنگ‌های معنایی ثابت — مستقل از تم (سبز = تسویه، کهربا = هشدار) */
+  --success: #0f8a6b;
+  --success-soft: #e6f4ef;
+  --success-strong: #0b5d50;
+  --warning: #b45309;
+  --warning-soft: #fef3c7;
+  --warning-strong: #92400e;
+  --warning-contrast: #ffffff;
+  --danger-soft: #fee2e2;
+  --danger-text: #b91c1c;
 }
 
 .dark,
@@ -154,6 +174,16 @@
   --sidebar-accent-foreground: #7dd3b9;
   --sidebar-border: rgba(255, 255, 255, 0.09);
   --sidebar-ring: #14a385;
+
+  --success: #7dd3b9;
+  --success-soft: rgba(20, 163, 133, 0.16);
+  --success-strong: #7dd3b9;
+  --warning: #fcd34d;
+  --warning-soft: rgba(217, 119, 6, 0.16);
+  --warning-strong: #fcd34d;
+  --warning-contrast: #78350f;
+  --danger-soft: rgba(239, 68, 68, 0.16);
+  --danger-text: #fca5a5;
 }
 
 /* ================= تم بنفش ================= */
