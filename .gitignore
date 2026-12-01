@@ -83,3 +83,6 @@ db/*.db
 .zscripts/
 src/app/api/
 tool-results/
+
+# اسکریپت‌های حاوی توکن/رمز — فقط لوکال
+scripts/set-signing-secrets.py
