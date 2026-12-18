@@ -3,7 +3,6 @@
 /* سند فاکتور — طرح حرفه‌ای سربرگ‌دار، قابل چاپ و خروجی گرفتن */
 
 import { forwardRef } from "react";
-import { Stamp } from "lucide-react";
 import {
   faDate,
   faMoney,
@@ -284,26 +283,19 @@ export const InvoicePaper = forwardRef<
           </div>
         </div>
 
-        {/* مهر و امضا — کادر واحد؛ در حالت افقی به سمت چپ می‌رود */}
-        <div className={cn(
-          "flex flex-col px-5 pb-4 pt-1",
-          isLandscape ? "items-end" : "items-center"
-        )}>
-          <div className="relative flex h-24 w-48 items-center justify-center rounded-xl border-2 border-dashed border-[#C9D6D1] bg-[#FAFCFB]">
-            <span className="absolute -top-[9px] right-1/2 translate-x-1/2 rounded-full border border-[#E3EAE7] bg-white px-2.5 py-px text-[9px] font-bold text-[#94A3B8]">
-              مهر و امضا
-            </span>
-            {sealImage ? (
-              <img
-                src={sealImage}
-                alt="مهر و امضا"
-                className="max-h-[88px] max-w-[176px] rounded-lg object-contain p-2"
-              />
-            ) : (
-              <Stamp className="h-8 w-8 text-[#D5DFDB]" />
-            )}
+        {/* مهر و امضا — بدون کادر و برچسب؛ فقط با ثبت تصویر نمایش داده می‌شود */}
+        {sealImage && (
+          <div className={cn(
+            "flex px-5 pb-4 pt-1",
+            isLandscape ? "justify-end" : "justify-center"
+          )}>
+            <img
+              src={sealImage}
+              alt="مهر و امضا"
+              className="max-h-[96px] max-w-[190px] object-contain"
+            />
           </div>
-        </div>
+        )}
 
         {/* پانویس — متن تشکر قابل تغییر از تنظیمات + متن دلخواه اضافه؛ هر دو خالی = بدون پانویس */}
         {(thanks || extraNote) && (
