@@ -23,6 +23,28 @@
 
 همه‌چیز روی گوشی خودتان ذخیره می‌شود: مشتری‌ها، محصولات، فاکتورها و تنظیمات. فقط کافی است در اجرای اول نام و کسب‌وکارتان را وارد کنید و بلافاصله شروع به صدور فاکتور کنید.
 
+---
+
+## 🎬 فیلم معرفی
+
+معرفی کامل برنامه را تماشا کنید — دو نسخه افقی و عمودی، هرکدام ۶۰ ثانیه:
+
+<div align="center">
+
+### 🖥️ نسخه افقی (16:9)
+
+https://github.com/mohammadamin-mohabbati/foroshyar/raw/main/media/Froshyar-Promo-16x9.mp4
+
+📥 [دانلود نسخه افقی](../../raw/main/media/Froshyar-Promo-16x9.mp4) · ▶️ [تماشا در گیت‌هاب](https://github.com/mohammadamin-mohabbati/foroshyar/blob/main/media/Froshyar-Promo-16x9.mp4)
+
+### 📱 نسخه عمودی (9:16)
+
+https://github.com/mohammadamin-mohabbati/foroshyar/raw/main/media/Froshyar-Promo-9x16.mp4
+
+📥 [دانلود نسخه عمودی](../../raw/main/media/Froshyar-Promo-9x16.mp4) · ▶️ [تماشا در گیت‌هاب](https://github.com/mohammadamin-mohabbati/foroshyar/blob/main/media/Froshyar-Promo-9x16.mp4)
+
+</div>
+
 ### ✨ امکانات اصلی
 - 🧾 صدور فاکتور با محصول، تعداد، قیمت، **تخفیف و مالیات**
 - 🔢 جمع کل به **عدد و حروف فارسی** — همه اعداد برنامه فارسی‌اند
