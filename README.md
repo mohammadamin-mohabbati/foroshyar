@@ -33,13 +33,13 @@
 
 ### 🖥️ نسخه افقی (16:9)
 
-https://github.com/mohammadamin-mohabbati/foroshyar/raw/main/media/Froshyar-Promo-16x9.mp4
+<video src="media/Froshyar-Promo-16x9.mp4" controls muted preload="metadata"></video>
 
 📥 [دانلود نسخه افقی](../../raw/main/media/Froshyar-Promo-16x9.mp4) · ▶️ [تماشا در گیت‌هاب](https://github.com/mohammadamin-mohabbati/foroshyar/blob/main/media/Froshyar-Promo-16x9.mp4)
 
 ### 📱 نسخه عمودی (9:16)
 
-https://github.com/mohammadamin-mohabbati/foroshyar/raw/main/media/Froshyar-Promo-9x16.mp4
+<video src="media/Froshyar-Promo-9x16.mp4" controls muted preload="metadata"></video>
 
 📥 [دانلود نسخه عمودی](../../raw/main/media/Froshyar-Promo-9x16.mp4) · ▶️ [تماشا در گیت‌هاب](https://github.com/mohammadamin-mohabbati/foroshyar/blob/main/media/Froshyar-Promo-9x16.mp4)
 
