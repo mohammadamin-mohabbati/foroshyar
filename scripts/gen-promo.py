@@ -1,83 +1,110 @@
 # -*- coding: utf-8 -*-
-"""تولید صفحه‌ی انیمیشن تبلیغ فروش‌یار — ۹:۱۶ و ۱۶:۹ — سیک دeterministic با JS (بدون CSS Animation)"""
+"""تولید صفحه‌ی انیمیشن تبلیغ فروش‌یار — ۹:۱۶ و ۱۶:۹ — ۶۰ ثانیه، ۶ صحنه، سیک deterministic با JS"""
 import os, json
 
-TOTAL = 28.0
-CARDS_OUT = 17.7
-OFF_OUT = 23.2
-CTA_IN = 23.5
+TOTAL = 60.0
+OFF_IN, OFF_OUT = 50.8, 56.2
+CTA_IN = 56.5
 
-# ---------- تایم‌لاین (بر حسب ثانیه) ----------
+# ---------- صحنه‌ها (هرکدام ~۱۰ ثانیه مثل ویدیوی مرجع) ----------
+# صفحه‌ی گوشی در هر بازه‌ی زمانی
+SCREENS = {
+    "scrHome": [(0, 0), (0.5, 1), (9.7, 1), (10.2, 0), (49.7, 0), (50.2, 1), (TOTAL, 1)],
+    "scrCust": [(9.7, 0), (10.2, 1), (14.7, 1), (15.2, 0), (TOTAL, 0)],
+    "scrProd": [(14.7, 0), (15.2, 1), (19.7, 1), (20.2, 0), (TOTAL, 0)],
+    "scrEdit": [(19.7, 0), (20.2, 1), (29.7, 1), (30.2, 0), (TOTAL, 0)],
+    "scrPrev": [(29.7, 0), (30.2, 1), (39.7, 1), (40.2, 0), (TOTAL, 0)],
+    "scrInv":  [(39.7, 0), (40.2, 1), (49.7, 1), (50.2, 0), (TOTAL, 0)],
+}
+SCREEN_SRC = {
+    "scrHome": "img/01-home.png",
+    "scrCust": "img/04-customers.png",
+    "scrProd": "img/05-products.png",
+    "scrEdit": "img/03-editor.png",
+    "scrPrev": "img/02-preview.png",
+    "scrInv":  "img/06-invoices.png",
+}
+
+# کارت‌های هر صحنه: (آیکون، متن، ورود، خروج)
+SCENE_CARDS = [
+    ("chart",   "فروش امروز، یک نگاه",                3.0,  9.0),
+    ("moon",    "۶ تم رنگی، حالت شب و روز",            4.5,  9.5),
+    ("users",   "مشتری‌ها و کالاها، همیشه در دسترس",   11.0, 19.0),
+    ("box",     "یک‌بار ثبت، همیشه آماده",              12.5, 19.5),
+    ("user",    "انتخاب سریع مشتری",                   21.0, 29.0),
+    ("box",     "افزودن کالا و خدمات",                 22.5, 29.5),
+    ("percent", "تخفیف و مالیات خودکار",               24.0, 30.0),
+    ("chars",   "جمع کل به عدد و حروف فارسی",          31.0, 39.0),
+    ("stamp",   "مهر و امضای اختصاصی",                 32.5, 39.5),
+    ("print",   "خروجی PNG / JPG / PDF",              41.0, 49.0),
+    ("share",   "ارسال مستقیم در پیام‌رسان‌ها",         42.5, 49.5),
+]
+# جایگاه کارت بر اساس شماره‌ی داخل صحنه
+SLOT_916 = [("right", 560), ("left", 660), ("right", 760)]
+SLOT_169 = [("right", 300), ("left", 340), ("right", 450)]
+
 def kf_in_out(tin, tout, props_in, props_out=None, dur=0.55, exdur=0.45):
     """(زمان، شفافیت، ترنسفورم) ورود و خروج — props=(tx, ty, scale) با 'P' = -50% عرض/ارتفاع عنصر"""
     props_out = props_out or props_in
-    out = [
-        {"t": tin,            "o": 0, "tx": props_in[0], "ty": props_in[1], "s": props_in[2]},
-        {"t": tin + dur,      "o": 1, "tx": 0,           "ty": 0,           "s": 1},
-        {"t": tout - exdur,   "o": 1, "tx": 0,           "ty": 0,           "s": 1},
-        {"t": tout,           "o": 0, "tx": props_out[0], "ty": props_out[1], "s": props_out[2]},
+    return [
+        {"t": tin,          "o": 0, "tx": props_in[0],  "ty": props_in[1],  "s": props_in[2]},
+        {"t": tin + dur,    "o": 1, "tx": 0,            "ty": 0,            "s": 1},
+        {"t": tout - exdur, "o": 1, "tx": 0,            "ty": 0,            "s": 1},
+        {"t": tout,         "o": 0, "tx": props_out[0], "ty": props_out[1], "s": props_out[2]},
     ]
-    return out
 
 TIMELINE = {}
-
 TIMELINE[".head img"] = [
-    {"t": 0,   "o": 0, "tx": 0, "ty": -30, "s": 0.5},
-    {"t": 1.0, "o": 1, "tx": 0, "ty": 0,   "s": 1.0},
+    {"t": 0, "o": 0, "tx": 0, "ty": -30, "s": 0.5},
+    {"t": 1.0, "o": 1, "tx": 0, "ty": 0, "s": 1.0},
     {"t": TOTAL, "o": 1, "tx": 0, "ty": 0, "s": 1.0},
 ]
-TIMELINE[".head h1"], TIMELINE[".head .sub"] = [
-    {"t": 0,   "o": 0, "tx": 0, "ty": 24, "s": 1},
+H1_TL = [
+    {"t": 0, "o": 0, "tx": 0, "ty": 24, "s": 1},
     {"t": 0.4, "o": 0, "tx": 0, "ty": 24, "s": 1},
-    {"t": 1.2, "o": 1, "tx": 0, "ty": 0,  "s": 1},
+    {"t": 1.2, "o": 1, "tx": 0, "ty": 0, "s": 1},
     {"t": TOTAL, "o": 1, "tx": 0, "ty": 0, "s": 1},
-], None  # .sub همان تایم‌لاین h1
+]
+TIMELINE[".head h1"], TIMELINE[".head .sub"] = H1_TL, None
 
 TIMELINE[".phone"] = [
-    {"t": 0,   "o": 0, "tx": "PCT", "ty": 60, "s": 0.94},
+    {"t": 0, "o": 0, "tx": "PCT", "ty": 60, "s": 0.94},
     {"t": 0.3, "o": 0, "tx": "PCT", "ty": 60, "s": 0.94},
-    {"t": 1.5, "o": 1, "tx": "PCT", "ty": 0,  "s": 1.0},
+    {"t": 1.5, "o": 1, "tx": "PCT", "ty": 0, "s": 1.0},
     {"t": TOTAL, "o": 1, "tx": "PCT", "ty": 0, "s": 1.0},
 ]
-TIMELINE[".float"] = [{"t": 0, "mt": 0}, {"t": 14, "mt": -10}, {"t": TOTAL, "mt": 0}]
+TIMELINE[".float"] = [{"t": 0, "mt": 0}, {"t": 10, "mt": -10}, {"t": 20, "mt": 0},
+                      {"t": 30, "mt": -10}, {"t": 40, "mt": 0}, {"t": 50, "mt": -10}, {"t": TOTAL, "mt": 0}]
 
-TIMELINE["#scrHome"] = [
-    {"t": 0, "o": 0}, {"t": 0.5, "o": 1},
-    {"t": 4.804, "o": 1}, {"t": 5.304, "o": 0}, {"t": TOTAL, "o": 0},
-]
-TIMELINE["#scrEdit"] = [
-    {"t": 4.704, "o": 0}, {"t": 5.204, "o": 1},
-    {"t": 10.48, "o": 1}, {"t": 10.98, "o": 0}, {"t": TOTAL, "o": 0},
-]
-TIMELINE["#scrPrev"] = [
-    {"t": 10.48, "o": 0}, {"t": 10.98, "o": 1}, {"t": TOTAL, "o": 1},
-]
+for name, kfs in SCREENS.items():
+    TIMELINE[f"#{name}"] = [{"t": t, "o": o} for t, o in kfs]
 
-CARDS = [
-    ("c1", "right", 560, "user",  "انتخاب سریع مشتری", 5.3),
-    ("c2", "left",  660, "box",   "افزودن کالا و خدمات", 6.5),
-    ("c3", "right", 700, "chars", "جمع کل به عدد و حروف فارسی", 11.0),
-    ("c4", "left",  800, "print", "خروجی PNG / JPG / PDF", 12.6),
-    ("c5", "right", 840, "stamp", "مهر و امضای اختصاصی", 14.2),
-]
-for cid, side, top, ic, txt, tin in CARDS:
-    x = 70 if side == "right" else -70
-    TIMELINE[f".card#{cid}"] = kf_in_out(tin, CARDS_OUT, (x, 0, 0.92))
+# کارت‌ها — شماره‌ی داخل صحنه از مرزهای ۱۰ ثانیه‌ای
+counters = {}
+CARDS = []
+for ic, txt, tin, tout in SCENE_CARDS:
+    seg = int(tin // 10)
+    idx = counters.get(seg, 0)
+    counters[seg] = idx + 1
+    CARDS.append((f"c{len(CARDS)+1}", seg, idx, ic, txt, tin, tout))
 
-TIMELINE["#coff"] = kf_in_out(18.4, OFF_OUT, ("PCT", "PCT", 0.7), ("PCT", "PCT", 0.8))
+for cid, seg, idx, ic, txt, tin, tout in CARDS:
+    x = 70 if idx % 2 == 0 else -70
+    TIMELINE[f".card#{cid}"] = kf_in_out(tin, tout, (x, 0, 0.92))
+
+TIMELINE["#coff"] = kf_in_out(OFF_IN, OFF_OUT, ("PCT", "PCT", 0.7), ("PCT", "PCT", 0.8))
 
 TIMELINE[".cta"] = [
-    {"t": 0,     "o": 0, "tx": "PCT", "ty": 0, "s": 0.6},
+    {"t": 0, "o": 0, "tx": "PCT", "ty": 0, "s": 0.6},
     {"t": CTA_IN, "o": 0, "tx": "PCT", "ty": 0, "s": 0.6},
     {"t": CTA_IN + 0.5, "o": 1, "tx": "PCT", "ty": 0, "s": 1.06},
     {"t": CTA_IN + 0.7, "o": 1, "tx": "PCT", "ty": 0, "s": 1.0},
-    {"t": 25.2,  "o": 1, "tx": "PCT", "ty": 0, "s": 1.0},
-    {"t": 25.5,  "o": 1, "tx": "PCT", "ty": 0, "s": 1.045},
-    {"t": 25.9,  "o": 1, "tx": "PCT", "ty": 0, "s": 1.0},
-    {"t": 26.4,  "o": 1, "tx": "PCT", "ty": 0, "s": 1.045},
-    {"t": 26.8,  "o": 1, "tx": "PCT", "ty": 0, "s": 1.0},
-    {"t": 27.3,  "o": 1, "tx": "PCT", "ty": 0, "s": 1.045},
-    {"t": TOTAL, "o": 1, "tx": "PCT", "ty": 0, "s": 1.045},
+    {"t": 58.2, "o": 1, "tx": "PCT", "ty": 0, "s": 1.0},
+    {"t": 58.5, "o": 1, "tx": "PCT", "ty": 0, "s": 1.045},
+    {"t": 58.9, "o": 1, "tx": "PCT", "ty": 0, "s": 1.0},
+    {"t": 59.4, "o": 1, "tx": "PCT", "ty": 0, "s": 1.045},
+    {"t": 59.8, "o": 1, "tx": "PCT", "ty": 0, "s": 1.0},
+    {"t": TOTAL, "o": 1, "tx": "PCT", "ty": 0, "s": 1.0},
 ]
 
 TL_JSON = json.dumps(TIMELINE, ensure_ascii=False)
@@ -129,13 +156,18 @@ function seek(t) {
 """
 
 ICONS = {
-  "user":  '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
-  "box":   '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
-  "chars": '<path d="M4 7V5h16v2"/><path d="M12 5v14"/><path d="M9 19h6"/>',
-  "print": '<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/>',
-  "stamp": '<path d="M5 22h14"/><path d="M19.27 13.73A2.5 2.5 0 0 0 17.5 13h-11A2.5 2.5 0 0 0 4 15.5V17a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1.5c0-.66-.26-1.3-.73-1.77Z"/><path d="M14 13V8.5C14 7 15 7 15 5a3 3 0 0 0-6 0c0 2 1 2 1 3.5V13"/>',
-  "wifi":  '<path d="M12 20h.01"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-3-2.1"/><path d="m2 8 20 8"/><path d="m2 16 20-8"/>',
-  "dl":    '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  "user":    '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  "users":   '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  "box":     '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  "chars":   '<path d="M4 7V5h16v2"/><path d="M12 5v14"/><path d="M9 19h6"/>',
+  "print":   '<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/>',
+  "stamp":   '<path d="M5 22h14"/><path d="M19.27 13.73A2.5 2.5 0 0 0 17.5 13h-11A2.5 2.5 0 0 0 4 15.5V17a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1.5c0-.66-.26-1.3-.73-1.77Z"/><path d="M14 13V8.5C14 7 15 7 15 5a3 3 0 0 0-6 0c0 2 1 2 1 3.5V13"/>',
+  "wifi":    '<path d="M12 20h.01"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 5.2-2.8"/><path d="M19 12.9a10 10 0 0 0-3-2.1"/><path d="m2 8 20 8"/><path d="m2 16 20-8"/>',
+  "dl":      '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  "chart":   '<path d="M22 7 13.5 15.5 8.5 10.5 2 17"/><path d="M16 7h6v6"/>',
+  "moon":    '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  "percent": '<line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
+  "share":   '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',
 }
 
 def icon(name, color="#0B5D50", size=34):
@@ -148,16 +180,21 @@ def card_html(cid, side, top, icon_name, text, w=380):
     return (f'<div class="card {side}" id="{cid}" style="{style}">'
             f'<div class="ic">{icon(icon_name)}</div><p>{text}</p></div>')
 
-def cards_html():
-    return "\n".join(card_html(cid, side, top, ic, txt) for cid, side, top, ic, txt, tin in CARDS)
-
 def page(w, h, layout):
+    slots = SLOT_916 if layout == "916" else SLOT_169
+    cards_html_block, cards_used = [], []
+    for cid, seg, idx, ic, txt, tin, tout in CARDS:
+        side, top = slots[idx % len(slots)]
+        width = 380 if layout == "916" else 430
+        cards_html_block.append(card_html(cid, side, top, ic, txt, w=width))
+        cards_used.append((cid, tin))
+    cards_html_block = "\n".join(cards_html_block)
+
     if layout == "916":
         phone_css = ".phone{width:400px;height:820px;position:absolute;left:50%;top:385px}"
         title_css = ".head{position:absolute;top:66px;right:0;left:0;text-align:center} .head img{width:104px;height:104px} h1{font-size:76px} .sub{font-size:31px}"
         cta_css = ".cta{bottom:120px} .cta a{font-size:40px;padding:22px 64px} .dev{bottom:44px;font-size:26px}"
         big_css = ".big{width:640px;padding:38px 34px} .big p{font-size:42px} .big .ic{width:66px;height:66px}"
-        cards_html_block = cards_html()
         big_card = ('<div class="card big" id="coff" style="left:50%;top:58%">'
                     f'<div class="ic">{icon("wifi", "#DC2626", 44)}</div>'
                     '<p style="text-align:center">۱۰۰٪ آفلاین<br><span style="font-size:30px;color:#64748B">بدون نیاز به اینترنت</span></p></div>')
@@ -167,19 +204,15 @@ def page(w, h, layout):
         title_css = ".head{position:absolute;top:20px;right:0;left:0;text-align:center} .head img{width:84px;height:84px} h1{font-size:60px} .sub{font-size:26px}"
         cta_css = ".cta{bottom:70px} .cta a{font-size:34px;padding:18px 56px} .dev{bottom:22px;font-size:23px}"
         big_css = ".big{width:560px;padding:32px 30px} .big p{font-size:38px} .big .ic{width:62px;height:62px}"
-        col = {"c1": ("right", 300), "c2": ("left", 340), "c3": ("right", 460),
-               "c4": ("left", 500), "c5": ("right", 620)}
-        ch = []
-        for cid, side, top, ic, txt, tin in CARDS:
-            s, t = col[cid]
-            ch.append(card_html(cid, s, t, ic, txt, w=430))
-        cards_html_block = "\n".join(ch)
         big_card = ('<div class="card big" id="coff" style="left:50%;top:58%">'
                     f'<div class="ic">{icon("wifi", "#DC2626", 42)}</div>'
                     '<p style="text-align:center">۱۰۰٪ آفلاین<br><span style="font-size:27px;color:#64748B">بدون نیاز به اینترنت</span></p></div>')
         cards_css = ".card{position:absolute;display:flex;align-items:center;gap:14px;background:#fff;border-radius:24px;padding:18px 22px;box-shadow:0 18px 44px rgba(2,30,24,.35);z-index:10;opacity:0} .card p{font-size:27px;font-weight:800;color:#0B3D36;line-height:1.5} .card .ic{width:54px;height:54px;border-radius:16px;background:#E8F5EF;display:flex;align-items:center;justify-content:center;flex-shrink:0} .card.big{flex-direction:column;gap:10px}"
 
-    screens_css = ".scr{position:absolute;inset:0;opacity:0} #scrPrev{opacity:0}"
+    screens_html = "\n".join(
+        f'    <img id="{name}" class="scr" src="{src}" alt="">'
+        for name, src in SCREEN_SRC.items())
+    screens_css = ".scr{position:absolute;inset:0;opacity:0}"
 
     html = f"""<!doctype html>
 <html lang="fa" dir="rtl">
@@ -235,9 +268,7 @@ body::before {{ content:''; position:absolute; inset:0;
 </div>
 <div class="phone"><div class="float"><div class="phone-frame">
   <div class="screen">
-    <img id="scrHome" class="scr" src="img/01-home.png" alt="">
-    <img id="scrEdit" class="scr" src="img/03-editor.png" alt="">
-    <img id="scrPrev" class="scr" src="img/02-preview.png" alt="">
+{screens_html}
   </div>
   <div class="notch"></div>
 </div></div></div>
@@ -255,4 +286,4 @@ body::before {{ content:''; position:absolute; inset:0;
 os.makedirs("/tmp/promo", exist_ok=True)
 open("/tmp/promo/promo916.html", "w", encoding="utf-8").write(page(1080, 1920, "916"))
 open("/tmp/promo/promo169.html", "w", encoding="utf-8").write(page(1920, 1080, "169"))
-print("promo916.html + promo169.html generated (JS-seek, deterministic), TOTAL =", TOTAL)
+print("promo916.html + promo169.html generated (60s, 6 scenes), TOTAL =", TOTAL)
