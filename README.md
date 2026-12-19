@@ -33,13 +33,17 @@
 
 ### 🖥️ نسخه افقی (16:9)
 
-<video src="media/Froshyar-Promo-16x9.mp4" controls muted preload="metadata"></video>
+<a href="https://github.com/mohammadamin-mohabbati/foroshyar/blob/main/media/Froshyar-Promo-16x9.mp4">
+<img src="media/Poster-16x9.png" width="640" alt="فیلم معرفی فروش‌یار — نسخه افقی" />
+</a>
 
 📥 [دانلود نسخه افقی](../../raw/main/media/Froshyar-Promo-16x9.mp4) · ▶️ [تماشا در گیت‌هاب](https://github.com/mohammadamin-mohabbati/foroshyar/blob/main/media/Froshyar-Promo-16x9.mp4)
 
 ### 📱 نسخه عمودی (9:16)
 
-<video src="media/Froshyar-Promo-9x16.mp4" controls muted preload="metadata"></video>
+<a href="https://github.com/mohammadamin-mohabbati/foroshyar/blob/main/media/Froshyar-Promo-9x16.mp4">
+<img src="media/Poster-9x16.png" width="300" alt="فیلم معرفی فروش‌یار — نسخه عمودی" />
+</a>
 
 📥 [دانلود نسخه عمودی](../../raw/main/media/Froshyar-Promo-9x16.mp4) · ▶️ [تماشا در گیت‌هاب](https://github.com/mohammadamin-mohabbati/foroshyar/blob/main/media/Froshyar-Promo-9x16.mp4)
 
