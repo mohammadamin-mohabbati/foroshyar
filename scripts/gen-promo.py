@@ -1,45 +1,132 @@
 # -*- coding: utf-8 -*-
-"""تولید صفحه‌ی انیمیشن تبلیغ فروش‌یار — ۹:۱۶ و ۱۶:۹ — تایم‌لاین سینک با صدا"""
-import os
+"""تولید صفحه‌ی انیمیشن تبلیغ فروش‌یار — ۹:۱۶ و ۱۶:۹ — سیک دeterministic با JS (بدون CSS Animation)"""
+import os, json
 
 TOTAL = 28.0
-# سگمنت‌های صدا (بر اساس مدت واقعی TTS با فاصله‌گذاری)
-T1 = (0.8, 0.8 + 3.504)      # با فروش‌یار... — صفحه خانه
-T2 = (4.704, 10.08)          # مشتری/کالا — صفحه صدور
-T3 = (10.48, 17.584)         # جمع کل/خروجی/مهر — پیش‌نمایش
-T4 = (17.984, 22.88)         # آفلاین
-T5 = (23.38, 26.236)         # نصب کن
-CTA_IN = 23.5
 CARDS_OUT = 17.7
 OFF_OUT = 23.2
+CTA_IN = 23.5
 
-def pct(t):
-    return round(t / TOTAL * 100, 3)
-
-def kf_in_out(name, tin, tout, props_in, props_out=None, dur=0.55, exdur=0.45, props_mid="transform:none"):
-    """کلیدفریم ورود و خروج — props_mid = حالت میانی (نمایش کامل)"""
-    i0, i1 = pct(tin), pct(min(tin + dur, TOTAL))
-    o0, o1 = pct(max(tout - exdur, 0)), pct(tout)
+# ---------- تایم‌لاین (بر حسب ثانیه) ----------
+def kf_in_out(tin, tout, props_in, props_out=None, dur=0.55, exdur=0.45):
+    """(زمان، شفافیت، ترنسفورم) ورود و خروج — props=(tx, ty, scale) با 'P' = -50% عرض/ارتفاع عنصر"""
     props_out = props_out or props_in
-    lines = [f"  {i0}% {{ opacity:0; {props_in} }}",
-             f"  {i1}% {{ opacity:1; {props_mid} }}",
-             f"  {o0}% {{ opacity:1; {props_mid} }}",
-             f"  {o1}% {{ opacity:0; {props_out} }}",
-             f"  100% {{ opacity:0; {props_out} }}"]
-    return f"@keyframes {name} {{\n" + "\n".join(lines) + "\n}"
+    out = [
+        {"t": tin,            "o": 0, "tx": props_in[0], "ty": props_in[1], "s": props_in[2]},
+        {"t": tin + dur,      "o": 1, "tx": 0,           "ty": 0,           "s": 1},
+        {"t": tout - exdur,   "o": 1, "tx": 0,           "ty": 0,           "s": 1},
+        {"t": tout,           "o": 0, "tx": props_out[0], "ty": props_out[1], "s": props_out[2]},
+    ]
+    return out
 
-def anim(name, extra=""):
-    return f"animation: {name} {TOTAL}s linear both; {extra}"
+TIMELINE = {}
 
-def screen_sw(name, t_in, t_out=None):
-    """تعویض صفحه‌ی داخل گوشی با fade"""
-    p_in2 = pct(t_in + 0.5)
-    if t_out is None:
-        return f"@keyframes {name} {{ 0% {{ opacity:0 }} {p_in2}% {{ opacity:1 }} 100% {{ opacity:1 }} }}"
-    p_out = pct(t_out)
-    p_out2 = pct(t_out + 0.5)
-    return (f"@keyframes {name} {{ 0% {{ opacity:0 }} {p_in2}% {{ opacity:1 }} "
-            f"{p_out}% {{ opacity:1 }} {p_out2}% {{ opacity:0 }} 100% {{ opacity:0 }} }}")
+TIMELINE[".head img"] = [
+    {"t": 0,   "o": 0, "tx": 0, "ty": -30, "s": 0.5},
+    {"t": 1.0, "o": 1, "tx": 0, "ty": 0,   "s": 1.0},
+    {"t": TOTAL, "o": 1, "tx": 0, "ty": 0, "s": 1.0},
+]
+TIMELINE[".head h1"], TIMELINE[".head .sub"] = [
+    {"t": 0,   "o": 0, "tx": 0, "ty": 24, "s": 1},
+    {"t": 0.4, "o": 0, "tx": 0, "ty": 24, "s": 1},
+    {"t": 1.2, "o": 1, "tx": 0, "ty": 0,  "s": 1},
+    {"t": TOTAL, "o": 1, "tx": 0, "ty": 0, "s": 1},
+], None  # .sub همان تایم‌لاین h1
+
+TIMELINE[".phone"] = [
+    {"t": 0,   "o": 0, "tx": "PCT", "ty": 60, "s": 0.94},
+    {"t": 0.3, "o": 0, "tx": "PCT", "ty": 60, "s": 0.94},
+    {"t": 1.5, "o": 1, "tx": "PCT", "ty": 0,  "s": 1.0},
+    {"t": TOTAL, "o": 1, "tx": "PCT", "ty": 0, "s": 1.0},
+]
+TIMELINE[".float"] = [{"t": 0, "mt": 0}, {"t": 14, "mt": -10}, {"t": TOTAL, "mt": 0}]
+
+TIMELINE["#scrHome"] = [
+    {"t": 0, "o": 0}, {"t": 0.5, "o": 1},
+    {"t": 4.804, "o": 1}, {"t": 5.304, "o": 0}, {"t": TOTAL, "o": 0},
+]
+TIMELINE["#scrEdit"] = [
+    {"t": 4.704, "o": 0}, {"t": 5.204, "o": 1},
+    {"t": 10.48, "o": 1}, {"t": 10.98, "o": 0}, {"t": TOTAL, "o": 0},
+]
+TIMELINE["#scrPrev"] = [
+    {"t": 10.48, "o": 0}, {"t": 10.98, "o": 1}, {"t": TOTAL, "o": 1},
+]
+
+CARDS = [
+    ("c1", "right", 560, "user",  "انتخاب سریع مشتری", 5.3),
+    ("c2", "left",  660, "box",   "افزودن کالا و خدمات", 6.5),
+    ("c3", "right", 700, "chars", "جمع کل به عدد و حروف فارسی", 11.0),
+    ("c4", "left",  800, "print", "خروجی PNG / JPG / PDF", 12.6),
+    ("c5", "right", 840, "stamp", "مهر و امضای اختصاصی", 14.2),
+]
+for cid, side, top, ic, txt, tin in CARDS:
+    x = 70 if side == "right" else -70
+    TIMELINE[f".card#{cid}"] = kf_in_out(tin, CARDS_OUT, (x, 0, 0.92))
+
+TIMELINE["#coff"] = kf_in_out(18.4, OFF_OUT, ("PCT", "PCT", 0.7), ("PCT", "PCT", 0.8))
+
+TIMELINE[".cta"] = [
+    {"t": 0,     "o": 0, "tx": "PCT", "ty": 0, "s": 0.6},
+    {"t": CTA_IN, "o": 0, "tx": "PCT", "ty": 0, "s": 0.6},
+    {"t": CTA_IN + 0.5, "o": 1, "tx": "PCT", "ty": 0, "s": 1.06},
+    {"t": CTA_IN + 0.7, "o": 1, "tx": "PCT", "ty": 0, "s": 1.0},
+    {"t": 25.2,  "o": 1, "tx": "PCT", "ty": 0, "s": 1.0},
+    {"t": 25.5,  "o": 1, "tx": "PCT", "ty": 0, "s": 1.045},
+    {"t": 25.9,  "o": 1, "tx": "PCT", "ty": 0, "s": 1.0},
+    {"t": 26.4,  "o": 1, "tx": "PCT", "ty": 0, "s": 1.045},
+    {"t": 26.8,  "o": 1, "tx": "PCT", "ty": 0, "s": 1.0},
+    {"t": 27.3,  "o": 1, "tx": "PCT", "ty": 0, "s": 1.045},
+    {"t": TOTAL, "o": 1, "tx": "PCT", "ty": 0, "s": 1.045},
+]
+
+TL_JSON = json.dumps(TIMELINE, ensure_ascii=False)
+
+SEEK_JS = """
+const TL = __TL__;
+const SUB_TL = TL['.head h1'];
+
+function stateAt(kfs, t) {
+  if (t <= kfs[0].t) return kfs[0];
+  if (t >= kfs[kfs.length-1].t) return kfs[kfs.length-1];
+  for (let i = 0; i < kfs.length - 1; i++) {
+    const a = kfs[i], b = kfs[i+1];
+    if (t >= a.t && t <= b.t) {
+      const f = (b.t === a.t) ? 0 : (t - a.t) / (b.t - a.t);
+      const r = {};
+      for (const k of ['o','tx','ty','s','mt']) {
+        if (a[k] === undefined || b[k] === undefined) continue;
+        if (typeof a[k] === 'number' && typeof b[k] === 'number') r[k] = a[k] + (b[k]-a[k])*f;
+        else r[k] = (f < 1 ? a[k] : b[k]);
+      }
+      return r;
+    }
+  }
+  return kfs[kfs.length-1];
+}
+
+function apply(sel, kfs, t) {
+  const r = stateAt(kfs, t);
+  document.querySelectorAll(sel).forEach(el => {
+    if (r.o !== undefined) el.style.opacity = r.o.toFixed(4);
+    if (r.mt !== undefined) el.style.marginTop = r.mt.toFixed(2) + 'px';
+    if (r.tx !== undefined) {
+      const w = el.offsetWidth, h = el.offsetHeight;
+      const tx = (r.tx === 'PCT') ? -w/2 : r.tx;
+      const ty = (r.ty === 'PCT') ? -h/2 : r.ty;
+      el.style.transform = 'translate(' + tx.toFixed(2) + 'px,' + ty.toFixed(2) + 'px) scale(' + r.s.toFixed(4) + ')';
+    }
+  });
+}
+
+function seek(t) {
+  for (const [sel, kfs] of Object.entries(TL)) {
+    if (sel === '.head .sub') continue;
+    apply(sel, kfs, t);
+  }
+  apply('.head .sub', SUB_TL, t);
+}
+"""
 
 ICONS = {
   "user":  '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
@@ -56,69 +143,13 @@ def icon(name, color="#0B5D50", size=34):
             f'stroke="{color}" stroke-width="2" stroke-linecap="round" '
             f'stroke-linejoin="round" aria-hidden="true">{ICONS[name]}</svg>')
 
-def card_html(cid, side, top, icon_name, text, tin, w=380):
+def card_html(cid, side, top, icon_name, text, w=380):
     style = f"{side}:{'40px' if w==380 else '30px'}; top:{top}px; width:{w}px;"
     return (f'<div class="card {side}" id="{cid}" style="{style}">'
             f'<div class="ic">{icon(icon_name)}</div><p>{text}</p></div>')
 
-# ---------- تایم‌لاین کلیدفریم‌ها ----------
-KFS = []
-KFS.append(f"""@keyframes logoIn {{
-  0% {{ opacity:0; transform:scale(.5) translateY(-30px) }}
-  {pct(1.0)}% {{ opacity:1; transform:scale(1) translateY(0) }}
-  100% {{ opacity:1; transform:scale(1) }}
-}}""")
-KFS.append(f"""@keyframes titleIn {{
-  0% {{ opacity:0; transform:translateY(24px) }}
-  {pct(0.4)}% {{ opacity:0 }}
-  {pct(1.2)}% {{ opacity:1; transform:none }}
-  100% {{ opacity:1 }}
-}}""")
-KFS.append(f"""@keyframes phoneIn {{
-  0% {{ opacity:0; transform:translate(-50%,60px) scale(.94) }}
-  {pct(0.3)}% {{ opacity:0 }}
-  {pct(1.5)}% {{ opacity:1; transform:translate(-50%,0) scale(1) }}
-  100% {{ opacity:1; transform:translate(-50%,0) }}
-}}""")
-# صفحات گوشی
-KFS.append(screen_sw("scrHome", 0, T2[0] + 0.1))
-KFS.append(screen_sw("scrEdit", T2[0], T3[0]))
-KFS.append(screen_sw("scrPrev", T3[0], None))
-# کارت‌ها
-CARDS = [
-    ("c1", "right", 560, "user",  "انتخاب سریع مشتری", 5.3),
-    ("c2", "left",  660, "box",   "افزودن کالا و خدمات", 6.5),
-    ("c3", "right", 700, "chars", "جمع کل به عدد و حروف فارسی", 11.0),
-    ("c4", "left",  800, "print", "خروجی PNG / JPG / PDF", 12.6),
-    ("c5", "right", 840, "stamp", "مهر و امضای اختصاصی", 14.2),
-]
-for cid, side, top, ic, txt, tin in CARDS:
-    props = f"transform:translateX({'70px' if side=='right' else '-70px'}) scale(.92)"
-    KFS.append(kf_in_out(f"card{cid}", tin, CARDS_OUT, f"opacity:0; {props}"))
-# کارت بزرگ آفلاین — وسط‌چین با ترنسفورم ثابت
-KFS.append(kf_in_out("cardOffline", 18.4, OFF_OUT,
-          "opacity:0; transform:translate(-50%,-50%) scale(.7)",
-          props_out="opacity:0; transform:translate(-50%,-50%) scale(.8)",
-          props_mid="transform:translate(-50%,-50%) scale(1)"))
-# CTA
-KFS.append(f"""@keyframes ctaPop {{
-  0% {{ opacity:0; transform:translateX(-50%) scale(.6) }}
-  {pct(CTA_IN)}% {{ opacity:0; transform:translateX(-50%) scale(.6) }}
-  {pct(CTA_IN + 0.5)}% {{ opacity:1; transform:translateX(-50%) scale(1.06) }}
-  {pct(CTA_IN + 0.7)}% {{ transform:translateX(-50%) scale(1) }}
-  {pct(25.2)}% {{ transform:translateX(-50%) scale(1) }}
-  {pct(25.5)}% {{ transform:translateX(-50%) scale(1.045) }}
-  {pct(25.9)}% {{ transform:translateX(-50%) scale(1) }}
-  {pct(26.4)}% {{ transform:translateX(-50%) scale(1.045) }}
-  {pct(26.8)}% {{ transform:translateX(-50%) scale(1) }}
-  {pct(27.3)}% {{ transform:translateX(-50%) scale(1.045) }}
-  100% {{ opacity:1; transform:translateX(-50%) scale(1) }}
-}}""")
-# شناور آرام گوشی
-KFS.append("""@keyframes floatY { 0%,100% { margin-top:0 } 50% { margin-top:-10px } }""")
-
 def cards_html():
-    return "\n".join(card_html(cid, side, top, ic, txt, tin) for cid, side, top, ic, txt, tin in CARDS)
+    return "\n".join(card_html(cid, side, top, ic, txt) for cid, side, top, ic, txt, tin in CARDS)
 
 def page(w, h, layout):
     if layout == "916":
@@ -130,10 +161,10 @@ def page(w, h, layout):
         big_card = ('<div class="card big" id="coff" style="left:50%;top:58%">'
                     f'<div class="ic">{icon("wifi", "#DC2626", 44)}</div>'
                     '<p style="text-align:center">۱۰۰٪ آفلاین<br><span style="font-size:30px;color:#64748B">بدون نیاز به اینترنت</span></p></div>')
-        cards_css = ".card{position:absolute;display:flex;align-items:center;gap:16px;background:#fff;border-radius:26px;padding:20px 24px;box-shadow:0 18px 44px rgba(2,30,24,.35);z-index:10} .card p{font-size:30px;font-weight:800;color:#0B3D36;line-height:1.5} .card .ic{width:58px;height:58px;border-radius:18px;background:#E8F5EF;display:flex;align-items:center;justify-content:center;flex-shrink:0} .card.big{flex-direction:column;gap:12px}"
+        cards_css = ".card{position:absolute;display:flex;align-items:center;gap:16px;background:#fff;border-radius:26px;padding:20px 24px;box-shadow:0 18px 44px rgba(2,30,24,.35);z-index:10;opacity:0} .card p{font-size:30px;font-weight:800;color:#0B3D36;line-height:1.5} .card .ic{width:58px;height:58px;border-radius:18px;background:#E8F5EF;display:flex;align-items:center;justify-content:center;flex-shrink:0} .card.big{flex-direction:column;gap:12px}"
     else:
-        phone_css = ".phone{width:315px;height:646px;position:absolute;left:50%;top:252px}"
-        title_css = ".head{position:absolute;top:36px;right:0;left:0;text-align:center} .head img{width:84px;height:84px} h1{font-size:60px} .sub{font-size:26px}"
+        phone_css = ".phone{width:315px;height:646px;position:absolute;left:50%;top:270px}"
+        title_css = ".head{position:absolute;top:20px;right:0;left:0;text-align:center} .head img{width:84px;height:84px} h1{font-size:60px} .sub{font-size:26px}"
         cta_css = ".cta{bottom:70px} .cta a{font-size:34px;padding:18px 56px} .dev{bottom:22px;font-size:23px}"
         big_css = ".big{width:560px;padding:32px 30px} .big p{font-size:38px} .big .ic{width:62px;height:62px}"
         col = {"c1": ("right", 300), "c2": ("left", 340), "c3": ("right", 460),
@@ -141,24 +172,14 @@ def page(w, h, layout):
         ch = []
         for cid, side, top, ic, txt, tin in CARDS:
             s, t = col[cid]
-            ch.append(card_html(cid, s, t, ic, txt, tin, w=430))
+            ch.append(card_html(cid, s, t, ic, txt, w=430))
         cards_html_block = "\n".join(ch)
         big_card = ('<div class="card big" id="coff" style="left:50%;top:58%">'
                     f'<div class="ic">{icon("wifi", "#DC2626", 42)}</div>'
                     '<p style="text-align:center">۱۰۰٪ آفلاین<br><span style="font-size:27px;color:#64748B">بدون نیاز به اینترنت</span></p></div>')
-        cards_css = ".card{position:absolute;display:flex;align-items:center;gap:14px;background:#fff;border-radius:24px;padding:18px 22px;box-shadow:0 18px 44px rgba(2,30,24,.35);z-index:10} .card p{font-size:27px;font-weight:800;color:#0B3D36;line-height:1.5} .card .ic{width:54px;height:54px;border-radius:16px;background:#E8F5EF;display:flex;align-items:center;justify-content:center;flex-shrink:0} .card.big{flex-direction:column;gap:10px}"
+        cards_css = ".card{position:absolute;display:flex;align-items:center;gap:14px;background:#fff;border-radius:24px;padding:18px 22px;box-shadow:0 18px 44px rgba(2,30,24,.35);z-index:10;opacity:0} .card p{font-size:27px;font-weight:800;color:#0B3D36;line-height:1.5} .card .ic{width:54px;height:54px;border-radius:16px;background:#E8F5EF;display:flex;align-items:center;justify-content:center;flex-shrink:0} .card.big{flex-direction:column;gap:10px}"
 
-    cards_anim_css = "\n".join(
-        f".card#{cid} {{ {anim('card'+cid)} }}" for cid, side, top, ic, txt, tin in CARDS)
-    big_anim = f"#coff {{ {anim('cardOffline')} }}"
-    cta_anim = f".cta {{ {anim('ctaPop')} }}"
-    screens_anim = (".scr{position:absolute;inset:0;} "
-                    f"#scrHome{{ {anim('scrHome')} }} "
-                    f"#scrEdit{{ {anim('scrEdit')} }} "
-                    f"#scrPrev{{ {anim('scrPrev')} }}")
-    logo_anim = f".head img {{ {anim('logoIn')} }}"
-    title_anim = f".head h1, .head .sub {{ {anim('titleIn')} }}"
-    phone_anim = f".phone {{ {anim('phoneIn')} }} .float {{ {anim('floatY','animation-iteration-count:infinite')} }}"
+    screens_css = ".scr{position:absolute;inset:0;opacity:0} #scrPrev{opacity:0}"
 
     html = f"""<!doctype html>
 <html lang="fa" dir="rtl">
@@ -176,17 +197,16 @@ body {{ background:linear-gradient(160deg,#0B3D36 0%,#0B5D50 45%,#07473C 100%);
 body::before {{ content:''; position:absolute; inset:0;
   background:radial-gradient(700px 500px at 85% 8%, rgba(3,131,45,.28), transparent 60%),
              radial-gradient(600px 480px at 10% 92%, rgba(16,185,129,.18), transparent 60%) }}
-body:not(.playing) * {{ animation-play-state: paused !important }}
 .deco {{ position:absolute; border-radius:50%; border:2px solid rgba(255,255,255,.07) }}
 .d1 {{ width:560px; height:560px; top:-160px; left:-180px }}
 .d2 {{ width:420px; height:420px; bottom:-120px; right:-140px }}
 {title_css}
 .head {{ z-index:5 }}
-.head img {{ border-radius:24px; box-shadow:0 14px 34px rgba(0,0,0,.35); display:inline-block }}
-.head h1 {{ color:#fff; font-weight:800; margin-top:10px }}
-.head .sub {{ color:rgba(255,255,255,.75); font-weight:500; margin-top:2px }}
+.head img {{ border-radius:24px; box-shadow:0 14px 34px rgba(0,0,0,.35); display:inline-block; opacity:0 }}
+.head h1 {{ color:#fff; font-weight:800; margin-top:10px; opacity:0 }}
+.head .sub {{ color:rgba(255,255,255,.75); font-weight:500; margin-top:2px; opacity:0 }}
 {phone_css}
-.phone {{ z-index:4 }}
+.phone {{ z-index:4; opacity:0 }}
 .float {{ width:100%; height:100% }}
 .phone-frame {{ position:relative; width:100%; height:100%; background:#0E1412;
   border-radius:52px; padding:12px; box-shadow:0 30px 80px rgba(0,0,0,.5), inset 0 0 0 2px rgba(255,255,255,.14) }}
@@ -196,14 +216,9 @@ body:not(.playing) * {{ animation-play-state: paused !important }}
   background:#0E1412; border-radius:14px; z-index:5 }}
 {cards_css}
 {big_css}
-{cards_anim_css}
-{big_anim}
-{cta_anim}
-{screens_anim}
-{logo_anim}
-{title_anim}
-{phone_anim}
-.cta {{ position:absolute; left:50%; transform:translateX(-50%); z-index:20 }}
+{screens_css}
+{cta_css}
+.cta {{ position:absolute; left:50%; transform:translateX(-50%); z-index:20; opacity:0 }}
 .cta a {{ display:flex; align-items:center; gap:14px; background:#fff; color:#0B5D50;
   font-weight:800; border-radius:60px; text-decoration:none;
   box-shadow:0 20px 50px rgba(0,0,0,.4) }}
@@ -231,8 +246,7 @@ body:not(.playing) * {{ animation-play-state: paused !important }}
 <div class="cta"><a href="#" onclick="return false">{icon("dl", "#0B5D50", 40)} همین حالا نصب کن</a></div>
 <p class="dev">توسعه‌دهنده: محمدامین محبتی</p>
 <script>
-document.addEventListener('click', () => document.body.classList.add('playing'));
-document.addEventListener('keydown', () => document.body.classList.add('playing'));
+{SEEK_JS.replace('__TL__', TL_JSON)}
 </script>
 </body>
 </html>"""
@@ -241,4 +255,4 @@ document.addEventListener('keydown', () => document.body.classList.add('playing'
 os.makedirs("/tmp/promo", exist_ok=True)
 open("/tmp/promo/promo916.html", "w", encoding="utf-8").write(page(1080, 1920, "916"))
 open("/tmp/promo/promo169.html", "w", encoding="utf-8").write(page(1920, 1080, "169"))
-print("promo916.html + promo169.html generated, TOTAL =", TOTAL)
+print("promo916.html + promo169.html generated (JS-seek, deterministic), TOTAL =", TOTAL)
