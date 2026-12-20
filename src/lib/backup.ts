@@ -1,24 +1,26 @@
 "use client";
 
-/* پشتیبان‌گیری، بازیابی و خروجی اکسل (CSV) + ذخیره فایل روی دستگاه */
+/* پشتیبان‌گیری، بازیابی و ذخیره فایل روی دستگاه — با گزارش مسیر ذخیره */
 
 import { Capacitor } from "@capacitor/core";
 import { Filesystem, Directory } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
-import { faDate, faMoney, faNum } from "@/lib/persian";
 import pkg from "../../package.json";
 import {
   invoiceTotals,
-  remainingOf,
   paymentStateOf,
+  remainingOf,
   useStore,
   type Customer,
   type Invoice,
-  type Profile,
+  type PriceChange,
   type Product,
+  type Profile,
+  type ReturnDoc,
+  type StockMovement,
 } from "@/lib/store";
 
-/* ---------------- ذخیره فایل (وب + اندروید) ---------------- */
+/* ---------------- ذخیره فایل (وب + اندروید) با گزارش مسیر ---------------- */
 
 function downloadBlobWeb(blob: Blob, fileName: string) {
   const url = URL.createObjectURL(blob);
@@ -44,23 +46,31 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+export interface SaveResult {
+  status: "saved" | "shared" | "cancelled";
+  /** مسیر کامل ذخیره فایل روی دستگاه — در حالت «shared» معلوم نیست */
+  path?: string;
+}
+
 /** ذخیره فایل روی دستگاه — اندروید: Documents/ForoshYar، وب: دانلود مستقیم.
-    اگر نوشتن روی اندروید مسدود بود، صفحه اشتراک‌گذاری باز می‌شود. */
+    اگر نوشتن روی اندروید مسدود بود، صفحه اشتراک‌گذاری باز می‌شود.
+    مسیر ذخیره در خروجی برگردانده می‌شود تا در پیام کاربر نمایش داده شود. */
 export async function saveToDevice(
   blob: Blob,
   fileName: string,
   dialogTitle = "ذخیره فایل"
-): Promise<"saved" | "shared" | "cancelled"> {
+): Promise<SaveResult> {
   if (Capacitor.isNativePlatform()) {
     const base64 = await blobToBase64(blob);
     try {
       await Filesystem.writeFile({
         path: `ForoshYar/${fileName}`,
         data: base64,
+        // فایل‌های باینری (xlsx و …) بدون encoding نوشته می‌شوند — داده base64 خام
         directory: Directory.Documents,
         recursive: true,
       });
-      return "saved";
+      return { status: "saved", path: `Documents/ForoshYar/${fileName}` };
     } catch (_) {
       try {
         const cached = await Filesystem.writeFile({
@@ -73,16 +83,16 @@ export async function saveToDevice(
           url: cached.uri,
           dialogTitle,
         });
-        return "shared";
+        return { status: "shared" };
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e ?? "");
-        if (/cancel/i.test(msg)) return "cancelled";
+        if (/cancel/i.test(msg)) return { status: "cancelled" };
         throw e;
       }
     }
   }
   downloadBlobWeb(blob, fileName);
-  return "saved";
+  return { status: "saved", path: fileName };
 }
 
 /* ---------------- نسخه پشتیبان JSON ---------------- */
@@ -97,10 +107,13 @@ export interface BackupFile {
     products?: Product[];
     customers?: Customer[];
     invoices?: Invoice[];
+    returns?: ReturnDoc[];
+    stockMovements?: StockMovement[];
+    priceChanges?: PriceChange[];
   };
 }
 
-const BACKUP_SCHEMA = 1;
+const BACKUP_SCHEMA = 2;
 
 export function buildBackup(): BackupFile {
   const s = useStore.getState();
@@ -114,6 +127,9 @@ export function buildBackup(): BackupFile {
       products: s.products,
       customers: s.customers,
       invoices: s.invoices,
+      returns: s.returns,
+      stockMovements: s.stockMovements,
+      priceChanges: s.priceChanges,
     },
   };
 }
@@ -215,18 +231,24 @@ function sanitizeItem(raw: unknown): InvoiceItem | null {
     price: asNum(raw.price, 0, 1e12),
     qty: asNum(raw.qty, 0, 1e7, 1),
     unit: asText(raw.unit, 20),
+    productId: asText(raw.productId, 64) || undefined,
   };
 }
 
 function sanitizeInvoice(raw: unknown): Invoice | null {
   if (!isObj(raw)) return null;
-  const items = Array.isArray(raw.items) ? raw.items.slice(0, 500).map(sanitizeItem).filter(Boolean) as InvoiceItem[] : [];
+  const items = Array.isArray(raw.items)
+    ? (raw.items.slice(0, 500).map(sanitizeItem).filter(Boolean) as InvoiceItem[])
+    : [];
   if (items.length === 0) return null; // فاکتور بدون قلم معتبر نیست
   return {
     id: asText(raw.id, 64) || crypto.randomUUID(),
     number: asText(raw.number, 20),
     customerName: asText(raw.customerName),
     customerPhone: asText(raw.customerPhone, 20),
+    customerAddress: asText(raw.customerAddress, MAX_NOTE),
+    customerPostalCode: asText(raw.customerPostalCode, 12),
+    customerSheba: asText(raw.customerSheba, 26),
     items,
     discountType: asEnum(raw.discountType, ["percent", "amount"], "amount"),
     discountValue: asNum(raw.discountValue, 0, 1e12),
@@ -249,6 +271,7 @@ function sanitizeProduct(raw: unknown): Product | null {
     price: asNum(raw.price, 0, 1e12),
     type: asEnum(raw.type, ["goods", "service"], "goods"),
     unit: asText(raw.unit, 20),
+    minStock: Math.max(0, Math.round(asNum(raw.minStock, 0, 1e7, 0))),
     createdAt: asNum(raw.createdAt, 0, Date.now() + 86_400_000, Date.now()),
   };
 }
@@ -261,6 +284,83 @@ function sanitizeCustomer(raw: unknown): Customer | null {
     id: asText(raw.id, 64) || crypto.randomUUID(),
     name,
     phone: asText(raw.phone, 20),
+    address: asText(raw.address, MAX_NOTE),
+    postalCode: asText(raw.postalCode, 12),
+    sheba: asText(raw.sheba, 26),
+    createdAt: asNum(raw.createdAt, 0, Date.now() + 86_400_000, Date.now()),
+  };
+}
+
+const RETURN_REASONS = ["damaged", "mismatch", "customer", "other"] as const;
+const REFUND_METHODS = ["cash", "card", "credit"] as const;
+const MOVEMENT_TYPES = ["initial", "in", "out", "invoice_out", "return_in", "adjust"] as const;
+
+function sanitizeReturnItem(raw: unknown): ReturnDoc["items"][number] | null {
+  if (!isObj(raw)) return null;
+  const name = asText(raw.name, 200);
+  if (!name) return null;
+  return {
+    id: asText(raw.id, 64) || crypto.randomUUID(),
+    name,
+    price: asNum(raw.price, 0, 1e12),
+    qty: asNum(raw.qty, 0, 1e7, 1),
+    unit: asText(raw.unit, 20),
+    productId: asText(raw.productId, 64) || undefined,
+  };
+}
+
+function sanitizeReturn(raw: unknown): ReturnDoc | null {
+  if (!isObj(raw)) return null;
+  const items = Array.isArray(raw.items)
+    ? (raw.items.slice(0, 500).map(sanitizeReturnItem).filter(Boolean) as ReturnDoc["items"][])
+    : [];
+  if (items.length === 0) return null;
+  return {
+    id: asText(raw.id, 64) || crypto.randomUUID(),
+    number: asText(raw.number, 20) || "1",
+    invoiceId: asText(raw.invoiceId, 64),
+    invoiceNumber: asText(raw.invoiceNumber, 20),
+    customerName: asText(raw.customerName),
+    items,
+    total: asNum(raw.total, 0, 1e12),
+    reason: asEnum(raw.reason, RETURN_REASONS, "other"),
+    restock: asBool(raw.restock, true),
+    refundMethod: asEnum(raw.refundMethod, REFUND_METHODS, "cash"),
+    note: asText(raw.note, MAX_NOTE),
+    createdAt: asNum(raw.createdAt, 0, Date.now() + 86_400_000, Date.now()),
+  };
+}
+
+function sanitizeMovement(raw: unknown): StockMovement | null {
+  if (!isObj(raw)) return null;
+  const productName = asText(raw.productName, 200);
+  if (!productName) return null;
+  return {
+    id: asText(raw.id, 64) || crypto.randomUUID(),
+    productId: asText(raw.productId, 64),
+    productName,
+    type: asEnum(raw.type, MOVEMENT_TYPES, "adjust"),
+    qty: asNum(raw.qty, 0, 1e7, 0),
+    signed: Math.max(-1e7, Math.min(1e7, asNum(raw.signed, -1e7, 1e7, 0))),
+    refType: raw.refType === "invoice" || raw.refType === "return" || raw.refType === "manual" ? raw.refType : undefined,
+    refId: asText(raw.refId, 64) || undefined,
+    refLabel: asText(raw.refLabel, 60) || undefined,
+    note: asText(raw.note, MAX_NOTE),
+    createdAt: asNum(raw.createdAt, 0, Date.now() + 86_400_000, Date.now()),
+  };
+}
+
+function sanitizePriceChange(raw: unknown): PriceChange | null {
+  if (!isObj(raw)) return null;
+  const productName = asText(raw.productName, 200);
+  if (!productName) return null;
+  return {
+    id: asText(raw.id, 64) || crypto.randomUUID(),
+    productId: asText(raw.productId, 64),
+    productName,
+    oldPrice: asNum(raw.oldPrice, 0, 1e12),
+    newPrice: asNum(raw.newPrice, 0, 1e12),
+    source: "manual",
     createdAt: asNum(raw.createdAt, 0, Date.now() + 86_400_000, Date.now()),
   };
 }
@@ -274,6 +374,9 @@ function sanitizeBackupData(data: Record<string, unknown>): BackupFile["data"] {
     invoices: arr(data.invoices, sanitizeInvoice),
     products: arr(data.products, sanitizeProduct),
     customers: arr(data.customers, sanitizeCustomer),
+    returns: arr(data.returns, sanitizeReturn),
+    stockMovements: arr(data.stockMovements, sanitizeMovement, MAX_ROWS * 5),
+    priceChanges: arr(data.priceChanges, sanitizePriceChange),
   };
 }
 
@@ -281,126 +384,6 @@ export function backupFileName(): string {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
   return `ForoshYar-Backup-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.json`;
-}
-
-/* ---------------- خروجی CSV (اکسل) ---------------- */
-
-/* فیلد CSV — اگر ویرگول/گیومه/خط جدید داشت داخل گیومه قرار می‌گیرد */
-function csvField(v: unknown): string {
-  const s = String(v ?? "");
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
-function csvJoin(rows: unknown[][]): string {
-  return "\uFEFF" + rows.map((r) => r.map(csvField).join(",")).join("\r\n");
-}
-
-const PAY_STATE_LABEL: Record<string, string> = {
-  paid: "تسویه شده",
-  partial: "نیمه‌تسویه",
-  pending: "در انتظار پرداخت",
-};
-
-/** خروجی CSV فاکتورها */
-export function invoicesCsv(invoices: Invoice[], profile: Profile): Blob {
-  const header = [
-    "شماره فاکتور",
-    "تاریخ (شمسی)",
-    "تاریخ (میلادی)",
-    "مشتری",
-    "شماره تماس",
-    "اقلام",
-    "جمع اقلام",
-    "تخفیف",
-    "مالیات",
-    "مبلغ نهایی",
-    "پرداخت‌شده",
-    "مانده",
-    "وضعیت",
-    "توضیحات",
-  ];
-  const rows: unknown[][] = [header];
-  const sorted = [...invoices].sort((a, b) => a.createdAt - b.createdAt);
-  for (const inv of sorted) {
-    const t = invoiceTotals(inv);
-    const paid = Math.min(Math.max(inv.paidAmount ?? 0, 0), t.total);
-    const items = inv.items
-      .map((it) => `${it.name} × ${faNum(it.qty)}`)
-      .join(" | ");
-    rows.push([
-      inv.number,
-      faDate(inv.createdAt),
-      new Date(inv.createdAt).toISOString().slice(0, 10),
-      inv.customerName || "مشتری عمومی",
-      inv.customerPhone || "",
-      items,
-      t.subtotal,
-      t.discount,
-      t.tax,
-      t.total,
-      paid,
-      remainingOf(inv),
-      PAY_STATE_LABEL[paymentStateOf(inv)] ?? "",
-      inv.note || "",
-    ]);
-  }
-  const name = `ForoshYar-Invoices-${new Date().toISOString().slice(0, 10)}.csv`;
-  return new Blob([csvJoin(rows)], { type: "text/csv;charset=utf-8" });
-}
-
-/** خروجی CSV مشتریان به‌همراه مانده حساب */
-export function customersCsv(
-  customers: Customer[],
-  invoices: Invoice[],
-  profile: Profile
-): Blob {
-  const header = [
-    "نام مشتری",
-    "شماره تماس",
-    "تعداد فاکتور",
-    "جمع فاکتورها",
-    "جمع پرداخت‌شده",
-    "مانده حساب",
-    "اولین فاکتور",
-    "آخرین فاکتور",
-  ];
-  const rows: unknown[][] = [header];
-
-  const groups = new Map<string, Invoice[]>();
-  for (const inv of invoices) {
-    const key = (inv.customerName || "").trim() || "مشتری عمومی";
-    const arr = groups.get(key) ?? [];
-    arr.push(inv);
-    groups.set(key, arr);
-  }
-
-  const names = new Set<string>([
-    ...customers.map((c) => c.name.trim()),
-    ...groups.keys(),
-  ]);
-  for (const name of names) {
-    const list = groups.get(name) ?? [];
-    const cust = customers.find((c) => c.name.trim() === name);
-    const sorted = [...list].sort((a, b) => a.createdAt - b.createdAt);
-    const totalSum = list.reduce((s, inv) => s + invoiceTotals(inv).total, 0);
-    const paidSum = list.reduce(
-      (s, inv) =>
-        s + Math.min(Math.max(inv.paidAmount ?? 0, 0), invoiceTotals(inv).total),
-      0
-    );
-    rows.push([
-      name,
-      cust?.phone || "",
-      list.length,
-      totalSum,
-      paidSum,
-      totalSum - paidSum,
-      sorted.length ? faDate(sorted[0].createdAt) : "",
-      sorted.length ? faDate(sorted[sorted.length - 1].createdAt) : "",
-    ]);
-  }
-  const fname = `ForoshYar-Customers-${new Date().toISOString().slice(0, 10)}.csv`;
-  return new Blob([csvJoin(rows)], { type: "text/csv;charset=utf-8" });
 }
 
 /* ---------------- متن تسویه‌حساب آماده ---------------- */

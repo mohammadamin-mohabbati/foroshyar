@@ -20,6 +20,9 @@ import { InvoiceEditor } from "@/components/froshyar/invoice-editor";
 import { InvoicePreview } from "@/components/froshyar/invoice-preview";
 import { SettingsScreen } from "@/components/froshyar/settings-screen";
 import { AboutScreen } from "@/components/froshyar/about-screen";
+import { WarehouseScreen } from "@/components/froshyar/warehouse-screen";
+import { ReturnsScreen } from "@/components/froshyar/returns-screen";
+import { PriceStatsScreen } from "@/components/froshyar/price-stats-screen";
 import { THEMES } from "@/lib/store";
 
 const NAV_SCREENS: Screen[] = ["home", "invoices", "products", "customers"];
@@ -243,6 +246,17 @@ export default function Page() {
             onEdit={(id) => editInvoice(id)}
           />
         ) : null;
+      case "warehouse":
+        return <WarehouseScreen onBack={() => back("home")} />;
+      case "returns":
+        return (
+          <ReturnsScreen
+            onBack={() => back("home")}
+            onOpenInvoice={(id) => openInvoice(id)}
+          />
+        );
+      case "price-stats":
+        return <PriceStatsScreen onBack={() => back("home")} />;
       default:
         return null;
     }
@@ -274,6 +288,9 @@ export default function Page() {
             onSettings={() => go("settings")}
             onAbout={() => go("about")}
             onBalances={() => go("balances")}
+            onWarehouse={() => go("warehouse")}
+            onReturns={() => go("returns")}
+            onPriceStats={() => go("price-stats")}
           />
         )}
       </div>

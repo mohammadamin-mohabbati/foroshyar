@@ -37,11 +37,11 @@ import { digitsOnly } from "@/lib/format";
 import {
   backupFileName,
   buildBackup,
-  customersCsv,
-  invoicesCsv,
   saveToDevice,
   validateBackup,
+  type SaveResult,
 } from "@/lib/backup";
+import { buildExcelFromStore, excelFileName } from "@/lib/excel-export";
 import {
   DEFAULT_SHARE_CAPTION,
   nextInvoiceNumber,
@@ -80,10 +80,13 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   async function saveBlob(blob: Blob, fileName: string, label: string) {
     setBusySave(label);
     try {
-      const res = await saveToDevice(blob, fileName, "ذخیره یا اشتراک فایل");
-      if (res === "saved") {
-        toast.success("فایل در حافظه دستگاه ذخیره شد");
-      } else if (res === "shared") {
+      const res: SaveResult = await saveToDevice(blob, fileName, "ذخیره یا اشتراک فایل");
+      if (res.status === "saved") {
+        // پیام با مسیر کامل ذخیره — کاربر بداند فایل کجاست
+        toast.success(`فایل دانلود و در «${res.path}» ذخیره شد`, {
+          duration: 6000,
+        });
+      } else if (res.status === "shared") {
         toast.info("فایل آماده شد — از پنجره باز شده ذخیره یا ارسال کنید");
       }
     } catch {
@@ -143,20 +146,24 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
     setPendingRestore(null);
   }
 
-  async function exportInvoicesCsv() {
-    await saveBlob(
-      invoicesCsv(invoices, profile),
-      `ForoshYar-Invoices-${new Date().toISOString().slice(0, 10)}.csv`,
-      "csv-invoices"
-    );
-  }
-
-  async function exportCustomersCsv() {
-    await saveBlob(
-      customersCsv(customers, invoices, profile),
-      `ForoshYar-Customers-${new Date().toISOString().slice(0, 10)}.csv`,
-      "csv-customers"
-    );
+  async function exportExcel() {
+    setBusySave("excel");
+    try {
+      toast.info("در حال ساخت فایل اکسل...");
+      const blob = await buildExcelFromStore();
+      const res = await saveToDevice(blob, excelFileName(), "ذخیره یا اشتراک فایل اکسل");
+      if (res.status === "saved") {
+        toast.success(`خروجی اکسل دانلود و در «${res.path}» ذخیره شد`, {
+          duration: 7000,
+        });
+      } else if (res.status === "shared") {
+        toast.info("فایل اکسل آماده شد — از پنجره باز شده ذخیره یا ارسال کنید");
+      }
+    } catch {
+      toast.error("ساخت خروجی اکسل ممکن نشد");
+    } finally {
+      setBusySave(null);
+    }
   }
 
   return (
@@ -553,21 +560,12 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             />
             <BackupRow
               icon={FileSpreadsheet}
-              title="خروجی اکسل فاکتورها"
-              subtitle="با وضعیت پرداخت و مانده هر فاکتور"
-              actionLabel="خروجی CSV"
-              busy={busySave === "csv-invoices"}
-              onClick={exportInvoicesCsv}
-              disabled={invoices.length === 0}
-            />
-            <BackupRow
-              icon={FileSpreadsheet}
-              title="خروجی اکسل مشتریان"
-              subtitle="مانده حساب هر مشتری"
-              actionLabel="خروجی CSV"
-              busy={busySave === "csv-customers"}
-              onClick={exportCustomersCsv}
-              disabled={invoices.length === 0}
+              title="خروجی اکسل حرفه‌ای (۳ شیت)"
+              subtitle="فاکتورها · باشگاه مشتریان · انبارداری — تم سبز، RTL، فونت وزیرمتن"
+              actionLabel="خروجی Excel"
+              busy={busySave === "excel"}
+              onClick={exportExcel}
+              disabled={invoices.length === 0 && products.length === 0 && customers.length === 0}
             />
           </div>
           <input

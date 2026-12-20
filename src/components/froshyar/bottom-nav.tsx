@@ -4,12 +4,15 @@
 
 import { useState } from "react";
 import {
+  Boxes,
   FileText,
   Home,
   Info,
   MoreHorizontal,
   Package,
+  RotateCcw,
   Settings,
+  TrendingUp,
   User,
   Users,
   Wallet,
@@ -34,12 +37,18 @@ export function BottomNav({
   onSettings,
   onAbout,
   onBalances,
+  onWarehouse,
+  onReturns,
+  onPriceStats,
 }: {
   active: TabId;
   onTab: (t: TabId) => void;
   onSettings: () => void;
   onAbout: () => void;
   onBalances: () => void;
+  onWarehouse: () => void;
+  onReturns: () => void;
+  onPriceStats: () => void;
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const profile = useStore((s) => s.profile);
@@ -108,6 +117,30 @@ export function BottomNav({
                 onClick={() => {
                   setMoreOpen(false);
                   onBalances();
+                }}
+              />
+              <MoreItem
+                icon={Boxes}
+                label="انبارداری"
+                onClick={() => {
+                  setMoreOpen(false);
+                  onWarehouse();
+                }}
+              />
+              <MoreItem
+                icon={RotateCcw}
+                label="مرجوعی‌ها"
+                onClick={() => {
+                  setMoreOpen(false);
+                  onReturns();
+                }}
+              />
+              <MoreItem
+                icon={TrendingUp}
+                label="آمار تغییرات قیمت"
+                onClick={() => {
+                  setMoreOpen(false);
+                  onPriceStats();
                 }}
               />
               <MoreItem

@@ -5,17 +5,21 @@
 import { useMemo } from "react";
 import {
   BarChart3,
+  Boxes,
   FileText,
   Package,
   Plus,
+  RotateCcw,
   TrendingDown,
   TrendingUp,
+  TriangleAlert,
   Users,
   Wallet,
 } from "lucide-react";
 import { faDate, faMoney, faNum, isSameDay } from "@/lib/persian";
 import {
   invoiceTotals,
+  stockStatuses,
   totalOutstanding,
   useStore,
   type Screen,
@@ -36,6 +40,8 @@ export function HomeScreen({
 }) {
   const profile = useStore((s) => s.profile);
   const invoices = useStore((s) => s.invoices);
+  const products = useStore((s) => s.products);
+  const stockMovements = useStore((s) => s.stockMovements);
 
   const now = new Date();
   const yesterday = new Date(now.getTime() - 86400000);
@@ -61,6 +67,12 @@ export function HomeScreen({
     invoices.filter((i) => invoiceTotals(i).total - Math.min(i.paidAmount ?? 0, invoiceTotals(i).total) > 0)
       .map((i) => (i.customerName || "").trim() || "مشتری عمومی")
   ).size;
+
+  /* هشدار کمبود موجودی انبار */
+  const lowStock = useMemo(() => {
+    const statuses = stockStatuses(products, stockMovements);
+    return products.filter((p) => statuses.get(p.id)?.low);
+  }, [products, stockMovements]);
 
   /* فروش ۶ ماه اخیر (شمسی)
      نکته: کلید ماه‌ها از خودِ امروز با تقویم شمسی ساخته می‌شود، نه از
@@ -192,6 +204,32 @@ export function HomeScreen({
         </section>
       )}
 
+      {/* کارت هشدار کمبود موجودی انبار */}
+      {lowStock.length > 0 && (
+        <section aria-label="هشدار انبار" className="mt-3 px-4">
+          <button
+            onClick={() => onTab("warehouse")}
+            className="flex w-full items-center gap-3 rounded-2xl border border-destructive/40 bg-gradient-to-l from-destructive/10 to-destructive/5 p-4 text-right transition-transform active:scale-[0.99]"
+          >
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/70 shadow-sm dark:bg-white/10">
+              <TriangleAlert className="h-6 w-6 text-destructive" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-bold text-destructive">
+                هشدار انبار — {faNum(lowStock.length)} کالا رو به اتمام
+              </span>
+              <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
+                {lowStock.slice(0, 3).map((p) => p.name).join("، ")}
+                {lowStock.length > 3 ? " و ..." : ""}
+              </span>
+            </span>
+            <span className="shrink-0 rounded-full bg-destructive px-3 py-1.5 text-[10.5px] font-bold text-white">
+              انبارداری
+            </span>
+          </button>
+        </section>
+      )}
+
       {/* نمودار فروش ۶ ماه اخیر — فقط وقتی فروشی ثبت شده */}
       {sixMonthSum > 0 && (
         <section aria-label="فروش ماهانه" className="mt-3 px-4">
@@ -245,6 +283,8 @@ export function HomeScreen({
           <span className="text-sm font-bold">صدور فاکتور</span>
         </button>
         <QuickAction icon={FileText} label="فاکتورهای من" onClick={() => onTab("invoices")} />
+        <QuickAction icon={Boxes} label="انبارداری" onClick={() => onTab("warehouse")} />
+        <QuickAction icon={RotateCcw} label="مرجوعی‌ها" onClick={() => onTab("returns")} />
         <QuickAction icon={Users} label="مشتریان" onClick={() => onTab("customers")} />
         <QuickAction icon={Package} label="کالاها و خدمات" onClick={() => onTab("products")} />
       </section>

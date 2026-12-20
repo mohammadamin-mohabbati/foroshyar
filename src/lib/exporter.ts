@@ -385,7 +385,7 @@ export async function shareInvoice(
 async function saveNativeFile(
   blob: Blob,
   fileName: string
-): Promise<"saved" | "fallback-share"> {
+): Promise<{ status: "saved" | "fallback-share"; path?: string }> {
   const base64 = await blobToBase64(blob);
   try {
     await Filesystem.writeFile({
@@ -394,7 +394,7 @@ async function saveNativeFile(
       directory: Directory.Documents,
       recursive: true,
     });
-    return "saved";
+    return { status: "saved", path: `Documents/ForoshYar/${fileName}` };
   } catch (_) {
     // نوشتن در Documents ممکن نشد → کش + صفحه‌ی اشتراک (ذخیره از همان‌جا ممکن است)
     try {
@@ -408,30 +408,33 @@ async function saveNativeFile(
         url: cached.uri,
         dialogTitle: "ذخیره یا اشتراک‌گذاری فاکتور",
       });
-      return "fallback-share";
+      return { status: "fallback-share" };
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e ?? "");
-      if (/cancel/i.test(msg)) return "fallback-share";
+      if (/cancel/i.test(msg)) return { status: "fallback-share" };
       throw e;
     }
   }
 }
 
-/** دانلود مستقیم روی دستگاه */
+/** دانلود مستقیم روی دستگاه — مسیر ذخیره در خروجی برگردانده می‌شود */
 export async function downloadInvoice(
   el: HTMLElement,
   name: string,
   format: ExportFormat,
   orientation: ExportOrientation = "portrait"
-): Promise<ExportResult> {
+): Promise<{ result: ExportResult; path?: string }> {
   if (Capacitor.isNativePlatform()) {
     const { blob, fileName } = await buildBlob(el, name, format, orientation);
-    await saveNativeFile(blob, fileName);
-    return "downloaded";
+    const saved = await saveNativeFile(blob, fileName);
+    return {
+      result: "downloaded",
+      ...(saved.status === "saved" ? { path: saved.path } : {}),
+    };
   }
   const file = await buildFile(el, name, format, orientation);
   downloadFile(file);
-  return "downloaded";
+  return { result: "downloaded", path: file.name };
 }
 
 function downloadFile(file: File) {

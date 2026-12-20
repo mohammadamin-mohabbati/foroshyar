@@ -5,9 +5,9 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Banknote,
+  MapPin,
   Package,
   Plus,
-  Search,
   Trash2,
   UserRound,
 } from "lucide-react";
@@ -32,10 +32,12 @@ import {
   type InvoiceItem,
   type InvoiceStatus,
 } from "@/lib/store";
-import { faDate, faMoney, faNum, toFa } from "@/lib/persian";
+import { faDate, faMoney, faNum, toEnDigits, toFa } from "@/lib/persian";
 import { MoneyInput, QtyInput, ScreenHeader, TypeBadge } from "./ui-bits";
+import { CustomerPicker, ProductPicker } from "./pickers";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { productStock } from "@/lib/store";
 
 export function InvoiceEditor({
   editId,
@@ -80,6 +82,15 @@ export function InvoiceEditor({
   const [customerPhone, setCustomerPhone] = useState(
     existing?.customerPhone ?? restored?.customerPhone ?? ""
   );
+  const [customerAddress, setCustomerAddress] = useState(
+    existing?.customerAddress ?? restored?.customerAddress ?? ""
+  );
+  const [customerPostalCode, setCustomerPostalCode] = useState(
+    existing?.customerPostalCode ?? restored?.customerPostalCode ?? ""
+  );
+  const [customerSheba, setCustomerSheba] = useState(
+    existing?.customerSheba ?? restored?.customerSheba ?? ""
+  );
   const [note, setNote] = useState(existing?.note ?? restored?.note ?? "");
   const [items, setItems] = useState<InvoiceItem[]>(
     existing?.items ?? restored?.items ?? []
@@ -111,7 +122,6 @@ export function InvoiceEditor({
     if (hasContent) toast.info("پیش‌نویس بازیابی شد");
   }, []);
 
-  const [search, setSearch] = useState("");
   const [manualOpen, setManualOpen] = useState(false);
   const [mName, setMName] = useState("");
   const [mPrice, setMPrice] = useState(0);
@@ -139,15 +149,31 @@ export function InvoiceEditor({
   const draftStatus: InvoiceStatus = payState === "paid" ? "paid" : "pending";
   const liveRemaining = Math.max(0, totals.total - Math.min(paidAmount, totals.total));
 
-  const matched = useMemo(() => {
-    const q = search.trim();
-    if (!q) return [];
-    return products.filter((p) => p.name.includes(q)).slice(0, 5);
-  }, [products, search]);
+  /* انتخاب مشتری از لیست کشویی — پرکردن خودکار همه فیلدها */
+  const selectedCustomer = useMemo(() => {
+    const name = customerName.trim();
+    if (!name) return null;
+    return customers.find((c) => c.name.trim() === name) ?? null;
+  }, [customers, customerName]);
 
-  function addProduct(pid: string) {
-    const p = products.find((x) => x.id === pid);
-    if (!p) return;
+  function pickCustomer(c: (typeof customers)[number] | null) {
+    if (c) {
+      setCustomerName(c.name);
+      setCustomerPhone(c.phone);
+      setCustomerAddress(c.address || "");
+      setCustomerPostalCode(c.postalCode || "");
+      setCustomerSheba(c.sheba || "");
+    } else {
+      setCustomerName("");
+      setCustomerPhone("");
+      setCustomerAddress("");
+      setCustomerPostalCode("");
+      setCustomerSheba("");
+    }
+  }
+
+  /* افزودن کالای ثبت‌شده از لیست کشویی — با هشدار کمبود موجودی */
+  function addRegisteredProduct(p: (typeof products)[number]) {
     setItems((prev) => {
       const idx = prev.findIndex((it) => it.name === p.name && it.price === p.price);
       if (idx >= 0) {
@@ -163,10 +189,16 @@ export function InvoiceEditor({
           price: p.price,
           qty: 1,
           unit: p.unit || "عدد",
+          productId: p.id,
         },
       ];
     });
-    setSearch("");
+    if (p.type === "goods") {
+      const stock = productStock(p.id, useStore.getState().stockMovements);
+      if (p.minStock > 0 && stock <= p.minStock) {
+        toast.warning(`موجودی «${p.name}» کم است — ${faNum(stock)} عدد در انبار`);
+      }
+    }
   }
 
   function addManual() {
@@ -218,6 +250,7 @@ export function InvoiceEditor({
         items.length === 0 &&
         !customerName.trim() &&
         !customerPhone.trim() &&
+        !customerAddress.trim() &&
         !note.trim();
       setEditorDraft(
         empty
@@ -226,6 +259,9 @@ export function InvoiceEditor({
               number,
               customerName,
               customerPhone,
+              customerAddress,
+              customerPostalCode,
+              customerSheba,
               note,
               items,
               discountType,
@@ -244,6 +280,9 @@ export function InvoiceEditor({
     number,
     customerName,
     customerPhone,
+    customerAddress,
+    customerPostalCode,
+    customerSheba,
     note,
     items,
     discountType,
@@ -283,6 +322,9 @@ export function InvoiceEditor({
       number: number.trim(),
       customerName: customerName.trim(),
       customerPhone: customerPhone.trim(),
+      customerAddress: customerAddress.trim(),
+      customerPostalCode: customerPostalCode.trim(),
+      customerSheba: customerSheba.trim(),
       items,
       discountType,
       discountValue,
@@ -308,28 +350,13 @@ export function InvoiceEditor({
         <section className="rounded-2xl border bg-card p-4">
           <h2 className="mb-3 text-sm font-extrabold">اطلاعات مشتری</h2>
 
-          {customers.length > 0 && (
-            <div className="mb-3 flex gap-2 overflow-x-auto no-scrollbar">
-              {customers.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => {
-                    setCustomerName(c.name);
-                    setCustomerPhone(c.phone);
-                  }}
-                  className={cn(
-                    "shrink-0 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors",
-                    customerName === c.name
-                      ? "border-primary bg-tint text-brand"
-                      : "bg-card text-muted-foreground hover:bg-accent"
-                  )}
-                >
-                  {c.name}
-                </button>
-              ))}
-            </div>
-          )}
+          {/* لیست کشویی مشتری‌های ثبت‌شده */}
+          <div className="mb-3">
+            <CustomerPicker
+              selected={selectedCustomer ? { name: selectedCustomer.name, phone: selectedCustomer.phone } : customerName.trim() ? { name: customerName, phone: customerPhone } : null}
+              onSelect={pickCustomer}
+            />
+          </div>
 
           <div className="space-y-3">
             <div className="relative">
@@ -337,7 +364,7 @@ export function InvoiceEditor({
               <Input
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="نام مشتری (اختیاری)"
+                placeholder="نام مشتری (اختیاری) — برای مشتری عمومی خالی بگذارید"
                 className="h-11 rounded-xl bg-muted/40 pr-9"
               />
             </div>
@@ -353,6 +380,72 @@ export function InvoiceEditor({
               aria-label="شماره تماس مشتری — حداکثر ۱۱ رقم"
               className="h-11 rounded-xl bg-muted/40 text-left"
             />
+
+            {/* فیلدهای آدرس، کدپستی و شبا — با انتخاب مشتری از لیست خودکار پر می‌شوند */}
+            <div className="rounded-2xl border border-dashed bg-muted/20 p-3">
+              <p className="mb-2.5 flex items-center gap-1.5 text-[11px] font-extrabold text-brand">
+                <MapPin className="h-3.5 w-3.5" />
+                اطلاعات بیشتر مشتری (اختیاری)
+              </p>
+              <div className="space-y-3">
+                <Textarea
+                  value={customerAddress}
+                  onChange={(e) => setCustomerAddress(e.target.value)}
+                  placeholder="آدرس دقیق مشتری"
+                  rows={2}
+                  aria-label="آدرس دقیق مشتری"
+                  className="resize-none rounded-xl bg-card"
+                />
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="c-postal" className="text-[10.5px] text-muted-foreground">
+                      کدپستی
+                    </Label>
+                    <Input
+                      id="c-postal"
+                      value={customerPostalCode ? toFa(customerPostalCode) : ""}
+                      onChange={(e) =>
+                        setCustomerPostalCode(
+                          toEnDigits(e.target.value).replace(/\D/g, "").slice(0, 10)
+                        )
+                      }
+                      placeholder="۱۰ رقم"
+                      inputMode="numeric"
+                      aria-label="کدپستی — ۱۰ رقم"
+                      className="h-10 rounded-xl bg-card text-left"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="c-sheba" className="text-[10.5px] text-muted-foreground">
+                      شماره شبا مشتری
+                    </Label>
+                    <div
+                      dir="ltr"
+                      className="flex h-10 items-stretch overflow-hidden rounded-xl border border-input bg-card transition-colors focus-within:border-ring"
+                    >
+                      <span className="flex select-none items-center border-l border-input bg-muted px-2 text-[10px] font-extrabold text-muted-foreground">
+                        IR
+                      </span>
+                      <input
+                        id="c-sheba"
+                        value={toEnDigits(customerSheba).replace(/\D/g, "")}
+                        onChange={(e) =>
+                          setCustomerSheba(e.target.value.replace(/\D/g, "").slice(0, 24))
+                        }
+                        inputMode="numeric"
+                        aria-label="شماره شبا مشتری بدون پیشوند IR"
+                        placeholder="240570077700013977128001"
+                        className="h-full w-full bg-transparent px-2 text-left text-[11px] tabular-nums outline-none placeholder:text-muted-foreground"
+                      />
+                    </div>
+                  </div>
+                </div>
+                <p className="text-[10px] leading-4 text-muted-foreground">
+                  با انتخاب مشتری از لیست، این فیلدها از اطلاعات ثبت‌شده او پر می‌شوند و در خروجی اکسل «باشگاه مشتریان» هم می‌آیند
+                </p>
+              </div>
+            </div>
+
             <Textarea
               value={note}
               onChange={(e) => setNote(e.target.value)}
@@ -367,40 +460,8 @@ export function InvoiceEditor({
         <section className="rounded-2xl border bg-card p-4">
           <h2 className="mb-3 text-sm font-extrabold">افزودن کالا یا خدمات</h2>
 
-          <div className="relative">
-            <Search className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="جستجو در کالاها..."
-              className="h-11 rounded-xl bg-muted/40 pr-9"
-            />
-          </div>
-
-          {matched.length > 0 && (
-            <div className="mt-2 space-y-1.5 rounded-xl border bg-background p-2">
-              {matched.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => addProduct(p.id)}
-                  className="flex w-full items-center gap-2 rounded-lg p-2 text-right transition-colors hover:bg-accent"
-                >
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-tint">
-                    <Package className="h-4 w-4 text-brand" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-xs font-bold">{p.name}</span>
-                    <span className="text-[10px] text-muted-foreground">
-                      {faMoney(p.price, profile.currency)}
-                    </span>
-                  </span>
-                  <TypeBadge type={p.type} />
-                  <Plus className="h-4 w-4 text-brand" />
-                </button>
-              ))}
-            </div>
-          )}
+          {/* لیست کشویی کالاهای ثبت‌شده */}
+          <ProductPicker onPick={addRegisteredProduct} />
 
           <button
             type="button"

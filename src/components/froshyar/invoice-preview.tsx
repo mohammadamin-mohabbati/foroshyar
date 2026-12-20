@@ -12,6 +12,7 @@ import {
   Loader2,
   Pencil,
   Printer,
+  RotateCcw,
   Share2,
   ZoomIn,
   ZoomOut,
@@ -42,6 +43,7 @@ import { faDate, faMoney, faNum } from "@/lib/persian";
 import { cn } from "@/lib/utils";
 import { ScreenHeader } from "./ui-bits";
 import { InvoicePaper } from "./invoice-paper";
+import { ReturnDialog } from "./return-dialog";
 import { toast } from "sonner";
 
 export function InvoicePreview({
@@ -62,6 +64,7 @@ export function InvoicePreview({
   const orientation = useStore((s) => s.profile.exportOrientation) || "portrait";
   const shareCaptionTemplate = useStore((s) => s.profile.shareCaption || "");
   const [captionDraft, setCaptionDraft] = useState<string | null>(null);
+  const [returnOpen, setReturnOpen] = useState(false);
   const isNative = Capacitor.isNativePlatform();
 
   /* پیش‌نمایش عمودی = عیناً همان برگه خروجی (هم‌عرض کلون خروجی، ۵۶۰px)
@@ -246,12 +249,21 @@ export function InvoicePreview({
     if (!paperRef.current || busy) return;
     setBusy(format);
     try {
-      await downloadInvoice(paperRef.current, fileBase, format, orientation);
-      toast.success(
-        isNative
-          ? "فاکتور در پوشه‌ی Documents/ForoshYar حافظه‌ی دستگاه ذخیره شد"
-          : "فاکتور دانلود شد"
+      const { result, path } = await downloadInvoice(
+        paperRef.current,
+        fileBase,
+        format,
+        orientation
       );
+      if (result === "downloaded") {
+        toast.success(
+          isNative && path
+            ? `فاکتور دانلود و در «${path}» ذخیره شد`
+            : isNative
+              ? "فاکتور آماده شد — از پنجره باز شده ذخیره کنید"
+              : `فاکتور دانلود شد (${path})`
+        );
+      }
     } catch {
       toast.error("خطا در ذخیره فاکتور");
     } finally {
@@ -385,6 +397,17 @@ export function InvoicePreview({
             اشتراک‌گذاری
           </Button>
 
+          <Button
+            variant="outline"
+            className="h-12 w-14 rounded-xl p-0"
+            disabled={!!busy}
+            aria-label="ثبت مرجوعی"
+            title="ثبت مرجوعی"
+            onClick={() => setReturnOpen(true)}
+          >
+            <RotateCcw className="h-5 w-5 text-warning" />
+          </Button>
+
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -488,6 +511,14 @@ export function InvoicePreview({
           </div>
         </DrawerContent>
       </Drawer>
+
+      {/* ثبت مرجوعی */}
+      {returnOpen && (
+        <ReturnDialog
+          invoiceId={invoice.id}
+          onClose={() => setReturnOpen(false)}
+        />
+      )}
     </div>
   );
 }

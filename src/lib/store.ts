@@ -28,7 +28,10 @@ export type Screen =
   | "about"
   | "balances"
   | "editor"
-  | "preview";
+  | "preview"
+  | "warehouse"
+  | "returns"
+  | "price-stats";
 
 /* کپشن پیش‌فرض اشتراک‌گذاری فاکتور — جاهای خالی با مشخصات فاکتور پر می‌شوند */
 export const SHARE_CAPTION_PLACEHOLDERS = "{number} {customer} {total} {date} {shop}";
@@ -68,6 +71,7 @@ export interface Product {
   price: number;
   type: ProductType;
   unit: string;
+  minStock: number; // حداقل موجودی — هشدار اتمام کالا (فقط کالا؛ ۰ = بدون هشدار)
   createdAt: number;
 }
 
@@ -75,6 +79,9 @@ export interface Customer {
   id: string;
   name: string;
   phone: string;
+  address: string; // آدرس دقیق
+  postalCode: string; // کدپستی (۱۰ رقم)
+  sheba: string; // شماره شبا مشتری — بدون پیشوند IR
   createdAt: number;
 }
 
@@ -84,6 +91,7 @@ export interface InvoiceItem {
   price: number;
   qty: number;
   unit: string;
+  productId?: string; // اتصال قلم فاکتور به کالای ثبت‌شده — برای کسر انبار
 }
 
 export interface Invoice {
@@ -91,6 +99,9 @@ export interface Invoice {
   number: string;
   customerName: string;
   customerPhone: string;
+  customerAddress: string; // آدرس دقیق مشتری — روی فاکتور چاپ می‌شود
+  customerPostalCode: string; // کدپستی مشتری
+  customerSheba: string; // شماره شبا مشتری — بدون پیشوند IR
   items: InvoiceItem[];
   discountType: DiscountType;
   discountValue: number;
@@ -109,12 +120,109 @@ export interface Totals {
   total: number;
 }
 
+/* ---------------- انبارداری ---------------- */
+
+/* نوع گردش کالا در انبار:
+   initial     = موجودی اولیه هنگام ثبت کالا
+   in          = رسید انبار (ورود دستی)
+   out         = حواله انبار (خروج دستی)
+   invoice_out = کسر خودکار هنگام صدور فاکتور
+   return_in   = برگشت به انبار با ثبت مرجوعی
+   adjust      = اصلاح موجودی (انبارگردانی) */
+export type StockMovementType =
+  | "initial"
+  | "in"
+  | "out"
+  | "invoice_out"
+  | "return_in"
+  | "adjust";
+
+export interface StockMovement {
+  id: string;
+  productId: string;
+  productName: string; // اسنپ‌شات نام کالا — حتی بعد از حذف کالا باقی می‌ماند
+  type: StockMovementType;
+  qty: number; // مقدار مطلق مثبت
+  signed: number; // مثبت = ورود، منفی = خروج
+  refType?: "invoice" | "return" | "manual";
+  refId?: string;
+  refLabel?: string; // مثلاً «فاکتور ۱۰۲»
+  note: string;
+  createdAt: number;
+}
+
+export const STOCK_TYPE_LABEL: Record<StockMovementType, string> = {
+  initial: "موجودی اولیه",
+  in: "ورود کالا",
+  out: "خروج کالا",
+  invoice_out: "فروش",
+  return_in: "مرجوعی",
+  adjust: "اصلاح موجودی",
+};
+
+/* ---------------- مرجوعی ---------------- */
+
+export type ReturnReason = "damaged" | "mismatch" | "customer" | "other";
+export type RefundMethod = "cash" | "card" | "credit";
+
+export const RETURN_REASON_LABEL: Record<ReturnReason, string> = {
+  damaged: "آسیب‌دیدگی کالا",
+  mismatch: "مغایرت کالا با سفارش",
+  customer: "پشیمانی مشتری",
+  other: "سایر",
+};
+
+export const REFUND_METHOD_LABEL: Record<RefundMethod, string> = {
+  cash: "نقدی",
+  card: "کارت‌خوان",
+  credit: "اعتباری (کسر از مانده)",
+};
+
+export interface ReturnItem {
+  id: string;
+  name: string;
+  price: number;
+  qty: number;
+  unit: string;
+  productId?: string;
+}
+
+export interface ReturnDoc {
+  id: string;
+  number: string;
+  invoiceId: string;
+  invoiceNumber: string; // شماره فاکتور مرجع
+  customerName: string;
+  items: ReturnItem[];
+  total: number;
+  reason: ReturnReason;
+  restock: boolean; // برگشت کالا به انبار
+  refundMethod: RefundMethod;
+  note: string;
+  createdAt: number;
+}
+
+/* ---------------- آمار تغییرات قیمت ---------------- */
+
+export interface PriceChange {
+  id: string;
+  productId: string;
+  productName: string;
+  oldPrice: number;
+  newPrice: number;
+  source: "manual";
+  createdAt: number;
+}
+
 /* پیش‌نویس خودکار فرم صدور فاکتور — تا وقتی کاربر وسط کار برگشت
    (مشتری آمد، اپ بسته شد، صفحه عوض شد) داده‌ها از دست نرود */
 export interface EditorDraft {
   number: string;
   customerName: string;
   customerPhone: string;
+  customerAddress: string;
+  customerPostalCode: string;
+  customerSheba: string;
   note: string;
   items: InvoiceItem[];
   discountType: DiscountType;
@@ -169,10 +277,13 @@ interface FroshState {
   products: Product[];
   customers: Customer[];
   invoices: Invoice[];
+  returns: ReturnDoc[];
+  stockMovements: StockMovement[];
+  priceChanges: PriceChange[];
   editorDraft: EditorDraft | null;
   setHydrated: () => void;
   updateProfile: (patch: Partial<Profile>) => void;
-  addProduct: (p: Omit<Product, "id" | "createdAt">) => void;
+  addProduct: (p: Omit<Product, "id" | "createdAt">, initialStock?: number) => void;
   updateProduct: (id: string, patch: Partial<Product>) => void;
   deleteProduct: (id: string) => void;
   addCustomer: (c: Omit<Customer, "id" | "createdAt">) => void;
@@ -180,12 +291,33 @@ interface FroshState {
   deleteCustomer: (id: string) => void;
   saveInvoice: (inv: Invoice) => void;
   deleteInvoice: (id: string) => void;
+  /* انبارداری */
+  addStockMovement: (m: {
+    productId: string;
+    type: "in" | "out" | "adjust";
+    qty: number; // مقدار مطلق — برای adjust مثبت/منفی (دلتا)
+    note?: string;
+  }) => boolean;
+  deleteStockMovement: (id: string) => void;
+  /* مرجوعی */
+  addReturn: (r: {
+    invoiceId: string;
+    items: ReturnItem[];
+    reason: ReturnReason;
+    restock: boolean;
+    refundMethod: RefundMethod;
+    note?: string;
+  }) => ReturnDoc | null;
+  deleteReturn: (id: string) => void;
   setEditorDraft: (d: EditorDraft | null) => void;
   restoreAll: (d: {
     profile?: Partial<Profile>;
     products?: Product[];
     customers?: Customer[];
     invoices?: Invoice[];
+    returns?: ReturnDoc[];
+    stockMovements?: StockMovement[];
+    priceChanges?: PriceChange[];
   }) => void;
   resetAll: () => void;
 }
@@ -215,6 +347,42 @@ const safeLocalStorage: StateStorage = {
   },
 };
 
+/* ---------------- ابزار انبارداری ---------------- */
+
+/** ساخت یک گردش انبار */
+function makeMovement(
+  m: Omit<StockMovement, "id" | "createdAt"> & { createdAt?: number }
+): StockMovement {
+  return {
+    id: crypto.randomUUID(),
+    createdAt: m.createdAt ?? Date.now(),
+    productId: m.productId,
+    productName: m.productName,
+    type: m.type,
+    qty: m.qty,
+    signed: m.signed,
+    refType: m.refType,
+    refId: m.refId,
+    refLabel: m.refLabel,
+    note: m.note ?? "",
+  };
+}
+
+/** یافتن کالای مرتبط با یک قلم فاکتور — با شناسه یا تطبیق دقیق نام */
+export function productForItem(
+  item: { productId?: string; name: string },
+  products: Product[]
+): Product | null {
+  if (item.productId) {
+    const p = products.find((x) => x.id === item.productId);
+    if (p) return p;
+  }
+  const byName = products.find(
+    (p) => p.type === "goods" && p.name.trim() === item.name.trim()
+  );
+  return byName ?? null;
+}
+
 export const useStore = create<FroshState>()(
   persist(
     (set) => ({
@@ -223,6 +391,9 @@ export const useStore = create<FroshState>()(
       products: [],
       customers: [],
       invoices: [],
+      returns: [],
+      stockMovements: [],
+      priceChanges: [],
       editorDraft: null,
 
       setHydrated: () => set({ hydrated: true }),
@@ -231,17 +402,55 @@ export const useStore = create<FroshState>()(
 
       updateProfile: (patch) => set((s) => ({ profile: { ...s.profile, ...patch } })),
 
-      addProduct: (p) =>
+      addProduct: (p, initialStock = 0) => {
+        const id = crypto.randomUUID();
+        const product: Product = { ...p, id, createdAt: Date.now() };
+        const movements: StockMovement[] =
+          p.type === "goods" && initialStock > 0
+            ? [
+                makeMovement({
+                  productId: id,
+                  productName: p.name,
+                  type: "initial",
+                  qty: initialStock,
+                  signed: initialStock,
+                  refType: "manual",
+                  note: "موجودی اولیه",
+                }),
+              ]
+            : [];
         set((s) => ({
-          products: [
-            { ...p, id: crypto.randomUUID(), createdAt: Date.now() },
-            ...s.products,
-          ],
-        })),
+          products: [product, ...s.products],
+          stockMovements: [...movements, ...s.stockMovements],
+        }));
+      },
+
       updateProduct: (id, patch) =>
-        set((s) => ({
-          products: s.products.map((p) => (p.id === id ? { ...p, ...patch } : p)),
-        })),
+        set((s) => {
+          const product = s.products.find((p) => p.id === id);
+          const changes = [...s.priceChanges];
+          // ثبت تغییر قیمت برای آمار
+          if (
+            product &&
+            typeof patch.price === "number" &&
+            patch.price !== product.price
+          ) {
+            changes.unshift({
+              id: crypto.randomUUID(),
+              productId: id,
+              productName: product.name,
+              oldPrice: product.price,
+              newPrice: patch.price,
+              source: "manual",
+              createdAt: Date.now(),
+            });
+          }
+          return {
+            products: s.products.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+            priceChanges: changes,
+          };
+        }),
+
       deleteProduct: (id) =>
         set((s) => ({ products: s.products.filter((p) => p.id !== id) })),
 
@@ -262,14 +471,160 @@ export const useStore = create<FroshState>()(
       saveInvoice: (inv) =>
         set((s) => {
           const exists = s.invoices.some((i) => i.id === inv.id);
+          let movements = s.stockMovements;
+          if (!exists) {
+            // صدور فاکتور جدید — کسر خودکار از انبار برای کالاهای شمارش‌شونده
+            const autoMovements: StockMovement[] = [];
+            for (const item of inv.items) {
+              const p = productForItem(item, s.products);
+              if (!p) continue;
+              autoMovements.push(
+                makeMovement({
+                  productId: p.id,
+                  productName: p.name,
+                  type: "invoice_out",
+                  qty: item.qty,
+                  signed: -item.qty,
+                  refType: "invoice",
+                  refId: inv.id,
+                  refLabel: `فاکتور ${toEnDigits(inv.number) || inv.number}`,
+                  note: "کسر خودکار با صدور فاکتور",
+                  createdAt: inv.createdAt,
+                })
+              );
+            }
+            movements = [...autoMovements, ...movements];
+          } else {
+            // ویرایش فاکتور — گردش‌های قدیمی حذف و بر اساس اقلام جدید بازسازی می‌شوند
+            movements = movements.filter(
+              (m) => !(m.type === "invoice_out" && m.refId === inv.id)
+            );
+            const autoMovements: StockMovement[] = [];
+            for (const item of inv.items) {
+              const p = productForItem(item, s.products);
+              if (!p) continue;
+              autoMovements.push(
+                makeMovement({
+                  productId: p.id,
+                  productName: p.name,
+                  type: "invoice_out",
+                  qty: item.qty,
+                  signed: -item.qty,
+                  refType: "invoice",
+                  refId: inv.id,
+                  refLabel: `فاکتور ${toEnDigits(inv.number) || inv.number}`,
+                  note: "کسر خودکار با صدور فاکتور",
+                  createdAt: inv.createdAt,
+                })
+              );
+            }
+            movements = [...autoMovements, ...movements];
+          }
           return {
             invoices: exists
               ? s.invoices.map((i) => (i.id === inv.id ? inv : i))
               : [inv, ...s.invoices],
+            stockMovements: movements,
           };
         }),
+
       deleteInvoice: (id) =>
-        set((s) => ({ invoices: s.invoices.filter((i) => i.id !== id) })),
+        set((s) => ({
+          invoices: s.invoices.filter((i) => i.id !== id),
+          // حذف فاکتور = برگشت خودکار کسری به انبار (حذف گردش‌های همان فاکتور)
+          stockMovements: s.stockMovements.filter((m) => m.refId !== id),
+        })),
+
+      /* انبارداری — ورود/خروج/اصلاح دستی */
+      addStockMovement: (m) => {
+        const state = useStore.getState();
+        const product = state.products.find((p) => p.id === m.productId);
+        if (!product) return false;
+        const qty = Math.abs(m.qty);
+        if (qty <= 0) return false;
+        if (m.type === "out" && productStock(product.id, state.stockMovements) < qty) {
+          return false; // موجودی کافی نیست
+        }
+        const signed = m.type === "out" ? -qty : m.qty;
+        const movement = makeMovement({
+          productId: product.id,
+          productName: product.name,
+          type: m.type,
+          qty,
+          signed,
+          refType: "manual",
+          note: m.note ?? "",
+        });
+        set((s) => ({ stockMovements: [movement, ...s.stockMovements] }));
+        return true;
+      },
+
+      deleteStockMovement: (id) =>
+        set((s) => ({
+          // فقط گردش‌های دستی حذف‌شدنی هستند — گردش‌های خودکار سند حساب‌اند
+          stockMovements: s.stockMovements.filter(
+            (m) => !(m.id === id && (m.type === "in" || m.type === "out" || m.type === "adjust"))
+          ),
+        })),
+
+      /* مرجوعی — ثبت سند + برگشت کالا به انبار */
+      addReturn: (r) => {
+        const state = useStore.getState();
+        const invoice = state.invoices.find((i) => i.id === r.invoiceId);
+        if (!invoice || r.items.length === 0) return null;
+        const total = r.items.reduce((sum, it) => sum + it.price * it.qty, 0);
+        const nums = state.returns
+          .map((x) => parseInt(toEnDigits(String(x.number)) || "0", 10))
+          .filter((n) => !isNaN(n) && n > 0);
+        const nextNum = (nums.length ? Math.max(...nums) : 0) + 1;
+        const doc: ReturnDoc = {
+          id: crypto.randomUUID(),
+          number: String(nextNum),
+          invoiceId: r.invoiceId,
+          invoiceNumber: invoice.number,
+          customerName: invoice.customerName,
+          items: r.items,
+          total,
+          reason: r.reason,
+          restock: r.restock,
+          refundMethod: r.refundMethod,
+          note: (r.note ?? "").trim(),
+          createdAt: Date.now(),
+        };
+        const movements: StockMovement[] = r.restock
+          ? r.items
+              .map((item) => {
+                const p = productForItem(item, state.products);
+                if (!p) return null;
+                return makeMovement({
+                  productId: p.id,
+                  productName: p.name,
+                  type: "return_in",
+                  qty: item.qty,
+                  signed: item.qty,
+                  refType: "return",
+                  refId: doc.id,
+                  refLabel: `مرجوعی ${nextNum}`,
+                  note: "برگشت به انبار با ثبت مرجوعی",
+                });
+              })
+              .filter(Boolean) as StockMovement[]
+          : [];
+        set((s) => ({
+          returns: [doc, ...s.returns],
+          stockMovements: [...movements, ...s.stockMovements],
+        }));
+        return doc;
+      },
+
+      deleteReturn: (id) =>
+        set((s) => ({
+          returns: s.returns.filter((r) => r.id !== id),
+          // حذف سند مرجوعی = حذف گردش برگشت آن
+          stockMovements: s.stockMovements.filter(
+            (m) => !(m.type === "return_in" && m.refId === id)
+          ),
+        })),
 
       /* بازیابی از نسخه پشتیبان — جایگزینی کامل داده‌ها */
       restoreAll: (d) =>
@@ -278,15 +633,27 @@ export const useStore = create<FroshState>()(
           products: Array.isArray(d.products) ? d.products : [],
           customers: Array.isArray(d.customers) ? d.customers : [],
           invoices: Array.isArray(d.invoices) ? d.invoices : [],
+          returns: Array.isArray(d.returns) ? d.returns : [],
+          stockMovements: Array.isArray(d.stockMovements) ? d.stockMovements : [],
+          priceChanges: Array.isArray(d.priceChanges) ? d.priceChanges : [],
           editorDraft: null,
         })),
 
       resetAll: () =>
-        set({ profile: defaultProfile, products: [], customers: [], invoices: [], editorDraft: null }),
+        set({
+          profile: defaultProfile,
+          products: [],
+          customers: [],
+          invoices: [],
+          returns: [],
+          stockMovements: [],
+          priceChanges: [],
+          editorDraft: null,
+        }),
     }),
     {
       name: "froshyar-v1",
-      version: 6,
+      version: 7,
       storage: createJSONStorage(() => safeLocalStorage),
       // مهاجرت داده‌های قدیمی — فیلدهای جدید با مقدار پیش‌فرض پر می‌شوند
       migrate: (persisted, version) => {
@@ -341,6 +708,35 @@ export const useStore = create<FroshState>()(
             p.editorDraft.paidAmount = 0;
           }
         }
+        // نسخه ۷ — انبارداری، مرجوعی، فیلدهای آدرس/کدپستی/شبا مشتری
+        if (version < 7) {
+          const products = Array.isArray(p.products) ? p.products : [];
+          for (const pr of products) {
+            if (!pr || typeof pr !== "object") continue;
+            if (typeof (pr as Product).minStock !== "number" || !isFinite((pr as Product).minStock)) {
+              (pr as Product).minStock = 0;
+            }
+          }
+          const customers = Array.isArray(p.customers) ? p.customers : [];
+          for (const c of customers) {
+            if (!c || typeof c !== "object") continue;
+            const cc = c as Customer;
+            if (typeof cc.address !== "string") cc.address = "";
+            if (typeof cc.postalCode !== "string") cc.postalCode = "";
+            if (typeof cc.sheba !== "string") cc.sheba = "";
+          }
+          const invoices = Array.isArray(p.invoices) ? p.invoices : [];
+          for (const inv of invoices) {
+            if (!inv || typeof inv !== "object") continue;
+            if (typeof inv.customerAddress !== "string") inv.customerAddress = "";
+            if (typeof inv.customerPostalCode !== "string") inv.customerPostalCode = "";
+            if (typeof inv.customerSheba !== "string") inv.customerSheba = "";
+          }
+          if (!Array.isArray(p.returns)) p.returns = [];
+          if (!Array.isArray(p.stockMovements)) p.stockMovements = [];
+          if (!Array.isArray(p.priceChanges)) p.priceChanges = [];
+          delete (p as Partial<FroshState>).editorDraft;
+        }
         return { ...p, profile } as FroshState;
       },
       onRehydrateStorage: () => (state, error) => {
@@ -369,6 +765,44 @@ export function nextInvoiceNumber(s: {
     .filter((n) => !isNaN(n) && n > 0);
   const maxN = nums.length ? Math.max(...nums) : s.profile.invoiceStart - 1;
   return Math.max(s.profile.invoiceStart, maxN + 1);
+}
+
+/* ---------------- انبارداری — محاسبات ---------------- */
+
+/** موجودی فعلی یک کالا = جمع همه گردش‌های آن */
+export function productStock(productId: string, movements: StockMovement[]): number {
+  return movements.reduce((sum, m) => (m.productId === productId ? sum + m.signed : sum), 0);
+}
+
+/** گردش‌های یک کالا — از قدیم به جدید */
+export function movementsOfProduct(
+  productId: string,
+  movements: StockMovement[]
+): StockMovement[] {
+  return movements
+    .filter((m) => m.productId === productId)
+    .sort((a, b) => a.createdAt - b.createdAt);
+}
+
+export interface StockStatus {
+  stock: number;
+  minStock: number;
+  low: boolean;
+}
+
+/** وضعیت موجودی کالاهای شمارش‌شونده */
+export function stockStatuses(
+  products: Product[],
+  movements: StockMovement[]
+): Map<string, StockStatus> {
+  const map = new Map<string, StockStatus>();
+  for (const p of products) {
+    if (p.type !== "goods") continue;
+    const stock = productStock(p.id, movements);
+    const minStock = Math.max(0, p.minStock || 0);
+    map.set(p.id, { stock, minStock, low: minStock > 0 && stock <= minStock });
+  }
+  return map;
 }
 
 /* ---------------- پرداخت جزئی و مانده ---------------- */

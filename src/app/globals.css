@@ -474,6 +474,18 @@
   .scroll-thin::-webkit-scrollbar-track {
     background: transparent;
   }
+  /* اسکرول‌بار نرم صفحات فروش‌یار — نازک و با گوشه گرد */
+  .fy-scrollbar::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .fy-scrollbar::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--border) 80%, var(--muted-foreground));
+    border-radius: 999px;
+  }
+  .fy-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+  }
   .pb-safe {
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
