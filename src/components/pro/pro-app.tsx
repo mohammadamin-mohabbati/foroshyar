@@ -1,0 +1,417 @@
+"use client";
+
+/* فروش‌یار پرو — پوسته اصلی: سایدبار، نوار بالا، نوار وضعیت، پالت فرمان */
+
+import { useEffect, useMemo } from "react";
+import {
+  Award,
+  BarChart3,
+  Boxes,
+  Command as CommandIcon,
+  FileText,
+  LayoutDashboard,
+  Moon,
+  Package,
+  PanelRightClose,
+  PanelRightOpen,
+  RotateCcw,
+  Settings,
+  ShoppingCart,
+  Sun,
+  Truck,
+  Users,
+  Wallet,
+  Plus,
+} from "lucide-react";
+import { useStore } from "@/lib/pro/store";
+import { SCREEN_LABEL, THEMES, type ScreenId } from "@/lib/pro/types";
+import { faDate, faDateLong, faNum } from "@/lib/persian";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import {
+  Dialog,
+  DialogContent,
+} from "@/components/ui/dialog";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Toaster } from "sonner";
+
+import { DashboardScreen } from "./dashboard-screen";
+import { InvoicesScreen } from "./invoices-screen";
+import { PurchasesScreen } from "./purchases-screen";
+import { SuppliersScreen } from "./suppliers-screen";
+import { CustomersScreen } from "./customers-screen";
+import { ClubScreen } from "./club-screen";
+import { ProductsScreen } from "./products-screen";
+import { WarehouseScreen } from "./warehouse-screen";
+import { ReturnsScreen } from "./returns-screen";
+import { AccountingScreen } from "./accounting-screen";
+import { ReportsScreen } from "./reports-screen";
+import { SettingsScreen } from "./settings-screen";
+import { OnboardingDialog } from "./onboarding";
+
+type NavItem = { id: ScreenId; label: string; icon: typeof LayoutDashboard };
+
+const NAV: { section: string; items: NavItem[] }[] = [
+  {
+    section: "عملیات روزانه",
+    items: [
+      { id: "dashboard", label: SCREEN_LABEL.dashboard, icon: LayoutDashboard },
+      { id: "invoices", label: SCREEN_LABEL.invoices, icon: FileText },
+      { id: "purchases", label: SCREEN_LABEL.purchases, icon: ShoppingCart },
+      { id: "returns", label: SCREEN_LABEL.returns, icon: RotateCcw },
+    ],
+  },
+  {
+    section: "انبار",
+    items: [{ id: "warehouse", label: SCREEN_LABEL.warehouse, icon: Boxes }],
+  },
+  {
+    section: "افراد",
+    items: [
+      { id: "customers", label: SCREEN_LABEL.customers, icon: Users },
+      { id: "club", label: SCREEN_LABEL.club, icon: Award },
+      { id: "suppliers", label: SCREEN_LABEL.suppliers, icon: Truck },
+    ],
+  },
+  {
+    section: "مالی و تحلیل",
+    items: [
+      { id: "accounting", label: SCREEN_LABEL.accounting, icon: Wallet },
+      { id: "reports", label: SCREEN_LABEL.reports, icon: BarChart3 },
+    ],
+  },
+  {
+    section: "پایگاه داده",
+    items: [
+      { id: "products", label: SCREEN_LABEL.products, icon: Package },
+      { id: "settings", label: SCREEN_LABEL.settings, icon: Settings },
+    ],
+  },
+];
+
+/* اعمال تم روی ریشه سند */
+function useThemeApplier() {
+  const theme = useStore((s) => s.profile.theme);
+  const dark = useStore((s) => s.profile.dark);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute("data-theme", theme);
+    root.classList.toggle("dark", dark);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      const t = THEMES.find((x) => x.id === theme);
+      meta.setAttribute("content", dark ? "#0a1310" : (t?.color ?? "#0f8a6b"));
+    }
+  }, [theme, dark]);
+}
+
+function NavList({ compact }: { compact?: boolean }) {
+  const screen = useStore((s) => s.screen);
+  const setScreen = useStore((s) => s.setScreen);
+  return (
+    <nav aria-label="ناوبری اصلی" className="flex-1 space-y-4 overflow-y-auto scroll-thin px-3 py-4">
+      {NAV.map((group) => (
+        <div key={group.section}>
+          {!compact && (
+            <p className="mb-1.5 px-2.5 text-[10px] font-bold tracking-wide text-muted-foreground">
+              {group.section}
+            </p>
+          )}
+          <ul className="space-y-1">
+            {group.items.map((item) => {
+              const active = screen === item.id;
+              return (
+                <li key={item.id}>
+                  <button
+                    onClick={() => setScreen(item.id)}
+                    title={compact ? item.label : undefined}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "group flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-right text-[13px] font-bold transition-colors",
+                      active
+                        ? "bg-primary text-primary-foreground shadow-sm shadow-primary/25"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                      compact && "justify-center px-0"
+                    )}
+                  >
+                    <item.icon className={cn("h-4.5 w-4.5 shrink-0", active && "stroke-[2.2]")} />
+                    {!compact && <span className="truncate">{item.label}</span>}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+function SidebarBrand({ compact }: { compact?: boolean }) {
+  const profile = useStore((s) => s.profile);
+  return (
+    <div className={cn("flex items-center gap-3 border-b px-4 py-4", compact && "justify-center px-2")}>
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-deep to-brand text-white shadow-md shadow-primary/25">
+        <Package className="h-5 w-5" />
+      </span>
+      {!compact && (
+        <div className="min-w-0">
+          <p className="truncate text-sm font-extrabold">فروش‌یار پرو</p>
+          <p className="truncate text-[11px] text-muted-foreground">
+            {profile.businessName || "سامانه فروش و انبارداری"}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CommandPalette() {
+  const open = useStore((s) => s.commandOpen);
+  const setOpen = useStore((s) => s.setCommandOpen);
+  const setScreen = useStore((s) => s.setScreen);
+  const openNewInvoice = useStore((s) => s.openNewInvoice);
+  const openNewPurchase = useStore((s) => s.openNewPurchase);
+  const setDark = useStore((s) => s.setDark);
+  const dark = useStore((s) => s.profile.dark);
+
+  const run = (fn: () => void) => {
+    setOpen(false);
+    fn();
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent className="overflow-hidden p-0" dir="rtl">
+        <Command className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-bold [&_[cmdk-group-heading]]:text-muted-foreground">
+          <CommandInput placeholder="جستجوی صفحه یا فرمان..." />
+          <CommandList className="max-h-80">
+            <CommandEmpty>موردی یافت نشد</CommandEmpty>
+            <CommandGroup heading="فرمان‌های سریع">
+              <CommandItem onSelect={() => run(openNewInvoice)}>
+                <Plus className="h-4 w-4" /> صدور فاکتور جدید
+              </CommandItem>
+              <CommandItem onSelect={() => run(openNewPurchase)}>
+                <ShoppingCart className="h-4 w-4" /> ثبت فاکتور خرید
+              </CommandItem>
+              <CommandItem onSelect={() => run(() => setDark(!dark))}>
+                {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                تغییر حالت روشن/تاریک
+              </CommandItem>
+            </CommandGroup>
+            <CommandGroup heading="صفحه‌ها">
+              {NAV.flatMap((g) => g.items).map((item) => (
+                <CommandItem key={item.id} onSelect={() => run(() => setScreen(item.id))}>
+                  <item.icon className="h-4 w-4" />
+                  {item.label}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* ورود اولیه — نام و کسب‌وکار (خودش gating را انجام می‌دهد) */
+
+export function ProApp() {
+  useThemeApplier();
+  const hydrated = useStore((s) => s.hydrated);
+  const screen = useStore((s) => s.screen);
+  const collapsed = useStore((s) => s.sidebarCollapsed);
+  const toggleSidebar = useStore((s) => s.toggleSidebar);
+  const mobileOpen = useStore((s) => s.sidebarOpen);
+  const setMobileSidebar = useStore((s) => s.setMobileSidebar);
+  const setCommandOpen = useStore((s) => s.setCommandOpen);
+  const setDark = useStore((s) => s.setDark);
+  const dark = useStore((s) => s.profile.dark);
+  const openNewInvoice = useStore((s) => s.openNewInvoice);
+
+  /* کلید میان‌بر Ctrl+K و F2 */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCommandOpen(true);
+      }
+      if (e.key === "F2") {
+        e.preventDefault();
+        openNewInvoice();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [setCommandOpen, openNewInvoice]);
+
+  /* اطمینان از hydrate حتی اگر persist اجرا نشود */
+  useEffect(() => {
+    const t = setTimeout(() => useStore.getState().setHydrated(), 1500);
+    return () => clearTimeout(t);
+  }, []);
+
+  const title = useMemo(() => SCREEN_LABEL[screen], [screen]);
+
+  const Screen = useMemo(() => {
+    switch (screen) {
+      case "dashboard":
+        return <DashboardScreen />;
+      case "invoices":
+        return <InvoicesScreen />;
+      case "purchases":
+        return <PurchasesScreen />;
+      case "suppliers":
+        return <SuppliersScreen />;
+      case "customers":
+        return <CustomersScreen />;
+      case "club":
+        return <ClubScreen />;
+      case "products":
+        return <ProductsScreen />;
+      case "warehouse":
+        return <WarehouseScreen />;
+      case "returns":
+        return <ReturnsScreen />;
+      case "accounting":
+        return <AccountingScreen />;
+      case "reports":
+        return <ReportsScreen />;
+      case "settings":
+        return <SettingsScreen />;
+      default:
+        return <DashboardScreen />;
+    }
+  }, [screen]);
+
+  if (!hydrated) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div className="flex flex-col items-center gap-4">
+          <span className="animate-float-slow flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-b from-deep to-brand text-white shadow-xl shadow-primary/25">
+            <Package className="h-8 w-8" />
+          </span>
+          <p className="text-sm font-extrabold">فروش‌یار پرو</p>
+          <p className="text-xs text-muted-foreground">در حال بارگذاری داده‌های محلی...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-background">
+      {/* سایدبار دسکتاپ */}
+      <aside
+        aria-label="سایدبار"
+        className={cn(
+          "hidden shrink-0 flex-col border-l bg-sidebar md:flex",
+          collapsed ? "w-[68px]" : "w-60"
+        )}
+      >
+        <SidebarBrand compact={collapsed} />
+        <NavList compact={collapsed} />
+        <div className={cn("border-t px-3 py-3", collapsed && "px-2")}>
+          <div className="flex items-center justify-between gap-2">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={toggleSidebar}
+              aria-label={collapsed ? "بازکردن سایدبار" : "جمع‌کردن سایدبار"}
+              className="h-8 w-8 text-muted-foreground"
+            >
+              {collapsed ? <PanelRightOpen className="h-4 w-4" /> : <PanelRightClose className="h-4 w-4" />}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setDark(!dark)}
+              aria-label="حالت روشن/تاریک"
+              className="h-8 w-8 text-muted-foreground"
+            >
+              {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </Button>
+          </div>
+          {!collapsed && (
+            <p className="mt-2 px-1 text-[10px] text-muted-foreground">
+              نسخه {faNum(1)}.{faNum(0)}.{faNum(0)} — آفلاین کامل
+            </p>
+          )}
+        </div>
+      </aside>
+
+      {/* دراور موبایل */}
+      <Sheet open={mobileOpen} onOpenChange={setMobileSidebar}>
+        <SheetContent side="right" className="w-64 p-0" dir="rtl">
+          <SheetHeader className="border-b p-0">
+            <SheetTitle className="sr-only">ناوبری</SheetTitle>
+            <SidebarBrand />
+          </SheetHeader>
+          <NavList />
+        </SheetContent>
+      </Sheet>
+
+      {/* ستون اصلی */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* نوار بالا */}
+        <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3 md:px-5">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-9 w-9 md:hidden"
+            onClick={() => setMobileSidebar(true)}
+            aria-label="بازکردن ناوبری"
+          >
+            <PanelRightOpen className="h-5 w-5" />
+          </Button>
+          <h1 className="truncate text-sm font-extrabold md:text-base">{title}</h1>
+          <span className="mr-auto hidden items-center gap-2 text-xs text-muted-foreground lg:flex">
+            <span>{faDateLong(Date.now())}</span>
+            <span className="text-border">|</span>
+            <span dir="ltr">{faDate(Date.now())}</span>
+          </span>
+          <div className="mr-auto flex items-center gap-1.5 lg:mr-0">
+            <Button
+              variant="outline"
+              size="sm"
+              className="hidden h-9 gap-2 text-xs text-muted-foreground sm:flex"
+              onClick={() => setCommandOpen(true)}
+            >
+              <CommandIcon className="h-3.5 w-3.5" />
+              جستجوی فرمان
+              <kbd className="rounded border bg-muted px-1 font-mono text-[10px]">Ctrl+K</kbd>
+            </Button>
+            <Button size="sm" className="h-9 gap-1.5 text-xs" onClick={openNewInvoice}>
+              <Plus className="h-4 w-4" />
+              فاکتور جدید
+            </Button>
+          </div>
+        </header>
+
+        {/* محتوای صفحه */}
+        <main className="flex-1 overflow-y-auto scroll-thin">
+          <div className="mx-auto w-full max-w-7xl p-4 md:p-6">{Screen}</div>
+        </main>
+
+        {/* نوار وضعیت — همیشه پایین */}
+        <footer className="flex h-9 shrink-0 items-center justify-between gap-3 border-t bg-card px-4 text-[11px] text-muted-foreground">
+          <p className="truncate">
+            فروش‌یار پرو — سامانه مدیریت فروش، فاکتور و انبارداری — کاملاً آفلاین، بدون سرور
+          </p>
+          <p className="hidden shrink-0 sm:block">{faDate(Date.now())}</p>
+        </footer>
+      </div>
+
+      <CommandPalette />
+      <OnboardingDialog />
+      <Toaster position="bottom-left" dir="rtl" richColors closeButton />
+    </div>
+  );
+}
