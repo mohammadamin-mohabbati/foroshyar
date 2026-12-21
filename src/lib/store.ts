@@ -120,6 +120,20 @@ export interface Totals {
   total: number;
 }
 
+/* عکس وضعیت کامل یک حساب کاربری — برای مدیریت چندحسابی؛
+   حساب فعال خودش در استور اصلی زندگی می‌کند و حساب‌های غیرفعال
+   با همین ساختار در استور حساب‌ها نگه‌داری می‌شوند */
+export interface AccountSnapshot {
+  profile: Profile;
+  products: Product[];
+  customers: Customer[];
+  invoices: Invoice[];
+  returns: ReturnDoc[];
+  stockMovements: StockMovement[];
+  priceChanges: PriceChange[];
+  editorDraft: EditorDraft | null;
+}
+
 /* ---------------- انبارداری ---------------- */
 
 /* نوع گردش کالا در انبار:
@@ -319,11 +333,13 @@ interface FroshState {
     stockMovements?: StockMovement[];
     priceChanges?: PriceChange[];
   }) => void;
+  /** بارگذاری داده‌های یک حساب کاربری — null یعنی حساب خالی */
+  loadAccount: (snap: AccountSnapshot | null) => void;
   resetAll: () => void;
 }
 
 /* حافظه محلی ایمن — اگر دسترسی مسدود بود، برنامه قفل نمی‌شود */
-const safeLocalStorage: StateStorage = {
+export const safeLocalStorage: StateStorage = {
   getItem: (name) => {
     try {
       return window.localStorage.getItem(name);
@@ -638,6 +654,35 @@ export const useStore = create<FroshState>()(
           priceChanges: Array.isArray(d.priceChanges) ? d.priceChanges : [],
           editorDraft: null,
         })),
+
+      /** جابه‌جایی بین حساب‌ها — کل داده‌های برنامه با داده‌های حساب مقصد جایگزین می‌شود */
+      loadAccount: (snap) =>
+        set(() =>
+          snap
+            ? {
+                profile: { ...defaultProfile, ...(snap.profile ?? {}) },
+                products: Array.isArray(snap.products) ? snap.products : [],
+                customers: Array.isArray(snap.customers) ? snap.customers : [],
+                invoices: Array.isArray(snap.invoices) ? snap.invoices : [],
+                returns: Array.isArray(snap.returns) ? snap.returns : [],
+                stockMovements: Array.isArray(snap.stockMovements)
+                  ? snap.stockMovements
+                  : [],
+                priceChanges: Array.isArray(snap.priceChanges) ? snap.priceChanges : [],
+                editorDraft: snap.editorDraft ?? null,
+              }
+            : {
+                /* حساب خالی — بدون هیچ داده‌ای؛ با ورود اول، معرفی‌نامه اجرا می‌شود */
+                profile: defaultProfile,
+                products: [],
+                customers: [],
+                invoices: [],
+                returns: [],
+                stockMovements: [],
+                priceChanges: [],
+                editorDraft: null,
+              }
+        ),
 
       resetAll: () =>
         set({

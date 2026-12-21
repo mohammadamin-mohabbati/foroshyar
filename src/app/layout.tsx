@@ -2,10 +2,10 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "فروش‌یار پرو — سامانه فروش و انبارداری",
+  title: "فروش‌یار — صدور فاکتور",
   description:
-    "سامانه مدیریت فروش، صدور فاکتور، انبارداری و حسابداری فروش‌یار پرو؛ با فونت فارسی، تم‌های رنگی و گزارش‌گیری کامل",
-  applicationName: "فروش‌یار پرو",
+    "اپلیکیشن صدور فاکتور فروش‌یار؛ با فونت فارسی، تم‌های رنگی و گزارش‌گیری کامل",
+  applicationName: "فروش‌یار",
   manifest: "/manifest.json",
   icons: {
     icon: "/icon.png",
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "فروش‌یار پرو",
+    title: "فروش‌یار",
   },
   keywords: ["فاکتور", "فروش‌یار", "صورتحساب", "حسابداری", "فروشگاه", "انبارداری"],
 };

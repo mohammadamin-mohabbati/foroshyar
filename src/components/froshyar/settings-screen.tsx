@@ -8,7 +8,9 @@ import {
   CreditCard,
   FileSpreadsheet,
   Moon,
+  MoreVertical,
   Palette,
+  Plus,
   Receipt,
   Save,
   Sun,
@@ -28,6 +30,21 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -49,6 +66,11 @@ import {
   useStore,
   type ThemeId,
 } from "@/lib/store";
+import {
+  MAX_ACCOUNTS,
+  useAccounts,
+  type AccountMeta,
+} from "@/lib/accounts";
 import { AvatarPicker, ImagePickRow, MoneyInput, ScreenHeader } from "./ui-bits";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -56,6 +78,7 @@ import { cn } from "@/lib/utils";
 export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const profile = useStore((s) => s.profile);
   const invoices = useStore((s) => s.invoices);
+  const products = useStore((s) => s.products);
   const customers = useStore((s) => s.customers);
   const updateProfile = useStore((s) => s.updateProfile);
   const resetAll = useStore((s) => s.resetAll);
@@ -168,7 +191,11 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="min-h-screen">
-      <ScreenHeader title="تنظیمات" onBack={onBack} />
+      <ScreenHeader
+        title="تنظیمات"
+        onBack={onBack}
+        left={<AccountsMenu />}
+      />
 
       <div className="mx-auto w-full max-w-md space-y-4 px-4 pb-28 pt-4">
         {/* پروفایل */}
@@ -652,6 +679,158 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+/* ---------- منوی حساب‌های کاربری (سه‌نقطه بالای صفحه) ----------
+   ترتیب: حساب فعلی ← سایر حساب‌ها ← افزودن حساب (همیشه آخرین گزینه) */
+
+function AccountsMenu() {
+  const accounts = useAccounts((s) => s.accounts);
+  const activeId = useAccounts((s) => s.activeId);
+  const addAccount = useAccounts((s) => s.addAccount);
+  const switchAccount = useAccounts((s) => s.switchAccount);
+  const [addOpen, setAddOpen] = useState(false);
+  const [name, setName] = useState("");
+
+  const active = accounts.find((a) => a.id === activeId);
+  const others = accounts.filter((a) => a.id !== activeId);
+  const atLimit = accounts.length >= MAX_ACCOUNTS;
+
+  function openAdd() {
+    setName(`حساب ${faNum(accounts.length + 1)}`);
+    setAddOpen(true);
+  }
+
+  function confirmAdd() {
+    const label = name.trim();
+    if (!label) return;
+    if (!addAccount(label)) {
+      toast.error(`حداکثر ${faNum(MAX_ACCOUNTS)} حساب می‌توانید بسازید`);
+      return;
+    }
+    toast.success(`حساب «${label}» ساخته شد — تنظیمات آن را کامل کنید`);
+    setAddOpen(false);
+  }
+
+  function doSwitch(acc: AccountMeta) {
+    if (switchAccount(acc.id)) {
+      toast.info(`به حساب «${acc.name}» وارد شدید`);
+    }
+  }
+
+  return (
+    <>
+      <DropdownMenu dir="rtl">
+        <DropdownMenuTrigger asChild>
+          <button
+            aria-label="حساب‌های کاربری"
+            className="flex h-9 w-9 items-center justify-center rounded-full border bg-background text-foreground transition-colors hover:bg-accent active:scale-95"
+          >
+            <MoreVertical className="h-5 w-5" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64 rounded-2xl p-1.5">
+          {/* حساب فعلی — همیشه نخستین گزینه */}
+          <div className="flex items-center gap-2.5 rounded-xl bg-tint px-2.5 py-2">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-card text-brand shadow-sm">
+              <UserRound className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[10px] font-bold text-muted-foreground">
+                حساب فعلی
+              </span>
+              <span className="block truncate text-xs font-extrabold text-brand">
+                {active?.name ?? "حساب ۱"}
+              </span>
+            </span>
+            <Check
+              className="h-4 w-4 shrink-0 text-brand"
+              strokeWidth={3}
+              aria-hidden="true"
+            />
+          </div>
+
+          {/* سایر حساب‌ها — با لمس جابه‌جا شوید */}
+          {others.length > 0 && <DropdownMenuSeparator className="my-1.5" />}
+          {others.map((acc) => (
+            <DropdownMenuItem
+              key={acc.id}
+              onClick={() => doSwitch(acc)}
+              className="gap-2.5 rounded-xl px-2.5 py-2.5 text-xs font-bold"
+            >
+              <UserRound
+                className="h-4 w-4 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <span className="min-w-0 flex-1 truncate">{acc.name}</span>
+            </DropdownMenuItem>
+          ))}
+
+          {/* افزودن حساب — همیشه آخرین گزینه */}
+          <DropdownMenuSeparator className="my-1.5" />
+          <DropdownMenuItem
+            onClick={openAdd}
+            disabled={atLimit}
+            className="gap-2.5 rounded-xl px-2.5 py-2.5 text-xs font-bold text-brand focus:text-brand"
+          >
+            <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="flex-1">افزودن حساب</span>
+            <span
+              dir="ltr"
+              className="shrink-0 text-[10px] font-bold text-muted-foreground"
+            >
+              {faNum(accounts.length)}/{faNum(MAX_ACCOUNTS)}
+            </span>
+          </DropdownMenuItem>
+          {atLimit && (
+            <p className="px-3 pb-1 pt-0.5 text-[10px] leading-4 text-muted-foreground">
+              به سقف {faNum(MAX_ACCOUNTS)} حساب رسیده‌اید
+            </p>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      {/* پنجره افزودن حساب */}
+      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+        <DialogContent className="mx-auto max-w-sm rounded-3xl">
+          <DialogHeader>
+            <DialogTitle>افزودن حساب</DialogTitle>
+            <DialogDescription>
+              یک حساب خالی و بدون داده ساخته می‌شود؛ فاکتورها، مشتریان و تنظیمات حساب
+              فعلی دست‌نخورده می‌مانند.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="acc-name" className="text-xs text-muted-foreground">
+              نام حساب
+            </Label>
+            <Input
+              id="acc-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") confirmAdd();
+              }}
+              maxLength={40}
+              placeholder="مثلاً: فروشگاه دوم"
+              className="h-11 rounded-xl bg-muted/40"
+            />
+            <p className="text-[10.5px] text-muted-foreground">
+              {faNum(accounts.length)} حساب ساخته‌اید — سقف: {faNum(MAX_ACCOUNTS)} حساب
+            </p>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="secondary" onClick={() => setAddOpen(false)}>
+              انصراف
+            </Button>
+            <Button onClick={confirmAdd} disabled={!name.trim()}>
+              افزودن
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
