@@ -1,7 +1,7 @@
 "use client";
 
 /* فروش‌یار پرو — مدل داده مشترک همه ماژول‌ها
-   معماری: کاملاً کلاینت-محلی (بدون سرور، بدون API) — داده‌ها روی خود دستگاه */
+   واحد داده پرو */
 
 export type ThemeId = "green" | "purple" | "pink" | "orange" | "turquoise" | "gold";
 export type Currency = "toman" | "rial";

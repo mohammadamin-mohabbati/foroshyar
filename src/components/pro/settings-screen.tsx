@@ -19,6 +19,7 @@ import {
   Receipt,
   Settings,
   Smartphone,
+  Sparkles,
   Sun,
   Trash2,
   Upload,
@@ -778,23 +779,61 @@ function ExcelSection() {
 
 function DataSection() {
   const resetAll = useStore((s) => s.resetAll);
+  const loadDemoData = useStore((s) => s.loadDemoData);
+  const profile = useStore((s) => s.profile);
   const [confirm1, setConfirm1] = useState(false);
   const [confirm2, setConfirm2] = useState(false);
+  const [confirmDemo, setConfirmDemo] = useState(false);
+
+  const runDemo = () => {
+    loadDemoData({
+      name: profile.name,
+      businessName: profile.businessName,
+      theme: profile.theme,
+      dark: profile.dark,
+    });
+    toast.success("داده‌های نمونه بارگذاری شد");
+  };
 
   return (
     <SectionCard title="داده‌ها" icon={Trash2}>
-      <div className="flex flex-col gap-3">
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          پاک‌سازی کامل همه داده‌ها شامل کالاها، فاکتورها، مشتریان، تأمین‌کنندگان، گردش انبار، صندوق و تنظیمات. پیش از
-          ادامه، در صورت نیاز نسخه پشتیبان تهیه کنید. این عملیات قابل بازگشت نیست.
-        </p>
-        <div>
-          <Button variant="destructive" onClick={() => setConfirm1(true)}>
-            <Trash2 className="h-4 w-4" />
-            پاک‌سازی کامل داده‌ها
-          </Button>
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3 rounded-2xl border p-4">
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            یک مجموعه کامل داده نمونه شامل کالا، انبار، فاکتور، خرید، مرجوعی و صندوق بارگذاری می‌شود تا همه بخش‌ها را با
+            اعداد واقعی ببینید. داده‌های فعلی جایگزین می‌شوند.
+          </p>
+          <div>
+            <Button variant="outline" onClick={() => setConfirmDemo(true)}>
+              <Sparkles className="h-4 w-4" />
+              بارگذاری داده‌های نمونه
+            </Button>
+          </div>
+        </div>
+        <div className="flex flex-col gap-3">
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            پاک‌سازی کامل همه داده‌ها شامل کالاها، فاکتورها، مشتریان، تأمین‌کنندگان، گردش انبار، صندوق و تنظیمات. پیش از
+            ادامه، در صورت نیاز نسخه پشتیبان تهیه کنید. این عملیات قابل بازگشت نیست.
+          </p>
+          <div>
+            <Button variant="destructive" onClick={() => setConfirm1(true)}>
+              <Trash2 className="h-4 w-4" />
+              پاک‌سازی کامل داده‌ها
+            </Button>
+          </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmDemo}
+        onOpenChange={(o) => {
+          if (!o) setConfirmDemo(false);
+        }}
+        title="بارگذاری داده‌های نمونه"
+        message="داده‌های فعلی با مجموعه نمونه جایگزین می‌شود. ادامه می‌دهید؟"
+        confirmLabel="بارگذاری"
+        onConfirm={runDemo}
+      />
 
       <ConfirmDialog
         open={confirm1}
@@ -829,7 +868,7 @@ function DataSection() {
 function AboutSection() {
   const rows: { label: string; value: string; ltr?: boolean }[] = [
     { label: "نسخه", value: toFa("1.0.0"), ltr: true },
-    { label: "حالت اجرا", value: "کاملاً آفلاین — بدون سرور، داده‌ها فقط روی همین دستگاه" },
+    { label: "زبان و چیدمان", value: "فارسی — راست‌به‌چپ" },
     { label: "سازنده", value: "محمدامین محبتی" },
     { label: "شناسه بسته", value: "ir.mohabbati.froshyar.desktop", ltr: true },
   ];

@@ -1,7 +1,7 @@
 "use client";
 
 /* فروش‌یار پرو — استور مرکزی
-   کاملاً کلاینت-محلی: بدون سرور، بدون API — داده‌ها روی خود دستگاه ذخیره می‌شوند */
+   استور مرکزی پرو؛ داده‌ها داخل همین واحد مدیریت می‌شوند */
 
 import { create } from "zustand";
 import { persist, createJSONStorage, type StateStorage } from "zustand/middleware";
@@ -25,6 +25,7 @@ import {
   type Warehouse,
   defaultProfile,
 } from "./types";
+import { buildDemoData } from "./demo";
 
 /* حافظه محلی ایمن — اگر دسترسی مسدود بود برنامه قفل نمی‌شود */
 const safeLocalStorage: StateStorage = {
@@ -163,6 +164,7 @@ interface ProState extends ProData, ProUi {
   deleteTransaction: (id: string) => { ok: boolean; error?: string };
   /* داده‌ها */
   restoreAll: (d: ProData) => void;
+  loadDemoData: (patch?: Partial<Profile>) => void;
   resetAll: () => void;
   markBackedUp: () => void;
 }
@@ -964,8 +966,10 @@ export const useStore = create<ProState>()(
           countSessions: d.countSessions,
           accounts: d.accounts,
           transactions: d.transactions,
+          stockMovements: d.stockMovements,
           priceChanges: d.priceChanges,
         })),
+      loadDemoData: (patch) => set(() => ({ ...buildDemoData(patch ?? {}) })),
       resetAll: () =>
         set(() => ({
           ...defaultData,

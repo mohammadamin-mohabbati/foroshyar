@@ -245,10 +245,9 @@ export function InvoiceEditor({
     [customers, invoices, returns, profile]
   );
 
-  const selectedCustomer = useMemo(
-    () => (draft?.customerId ? customers.find((c) => c.id === draft.customerId) ?? null : null),
-    [draft?.customerId, customers]
-  );
+  const selectedCustomer = draft?.customerId
+    ? (customers.find((c) => c.id === draft.customerId) ?? null)
+    : null;
 
   const draftTotalNow = draft ? docTotals(draft).total : 0;
 

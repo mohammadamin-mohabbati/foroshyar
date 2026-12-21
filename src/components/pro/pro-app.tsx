@@ -300,7 +300,7 @@ export function ProApp() {
             <Package className="h-8 w-8" />
           </span>
           <p className="text-sm font-extrabold">فروش‌یار پرو</p>
-          <p className="text-xs text-muted-foreground">در حال بارگذاری داده‌های محلی...</p>
+          <p className="text-xs text-muted-foreground">در حال بارگذاری...</p>
         </div>
       </div>
     );
@@ -341,7 +341,7 @@ export function ProApp() {
           </div>
           {!collapsed && (
             <p className="mt-2 px-1 text-[10px] text-muted-foreground">
-              نسخه {faNum(1)}.{faNum(0)}.{faNum(0)} — آفلاین کامل
+              نسخه {faNum(1)}.{faNum(0)}.{faNum(0)}
             </p>
           )}
         </div>
@@ -403,7 +403,7 @@ export function ProApp() {
         {/* نوار وضعیت — همیشه پایین */}
         <footer className="flex h-9 shrink-0 items-center justify-between gap-3 border-t bg-card px-4 text-[11px] text-muted-foreground">
           <p className="truncate">
-            فروش‌یار پرو — سامانه مدیریت فروش، فاکتور و انبارداری — کاملاً آفلاین، بدون سرور
+            فروش‌یار پرو — سامانه مدیریت فروش، فاکتور و انبارداری
           </p>
           <p className="hidden shrink-0 sm:block">{faDate(Date.now())}</p>
         </footer>

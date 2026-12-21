@@ -2,10 +2,10 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "فروش‌یار — صدور فاکتور",
+  title: "فروش‌یار پرو — سامانه فروش و انبارداری",
   description:
-    "برنامه حرفه‌ای صدور فاکتور برای کسب‌وکارها؛ کاملاً آفلاین، بدون نیاز به اینترنت، با فونت فارسی، ۶ تم رنگی و اشتراک‌گذاری فاکتور به صورت PNG، JPG و PDF",
-  applicationName: "فروش‌یار",
+    "سامانه مدیریت فروش، صدور فاکتور، انبارداری و حسابداری فروش‌یار پرو؛ با فونت فارسی، تم‌های رنگی و گزارش‌گیری کامل",
+  applicationName: "فروش‌یار پرو",
   manifest: "/manifest.json",
   icons: {
     icon: "/icon.png",
@@ -15,9 +15,9 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "فروش‌یار",
+    title: "فروش‌یار پرو",
   },
-  keywords: ["فاکتور", "فروش‌یار", "صورتحساب", "حسابداری", "فروشگاه", "آفلاین"],
+  keywords: ["فاکتور", "فروش‌یار", "صورتحساب", "حسابداری", "فروشگاه", "انبارداری"],
 };
 
 export const viewport: Viewport = {

@@ -3,7 +3,8 @@
 /* ورود اولیه — فقط بار اول نمایش داده می‌شود */
 
 import { useState } from "react";
-import { Package } from "lucide-react";
+import { Package, Sparkles } from "lucide-react";
+import { toast } from "sonner";
 import { useStore } from "@/lib/pro/store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,11 +21,26 @@ export function OnboardingDialog() {
   const onboarded = useStore((s) => s.profile.onboarded);
   const hydrated = useStore((s) => s.hydrated);
   const updateProfile = useStore((s) => s.updateProfile);
+  const loadDemoData = useStore((s) => s.loadDemoData);
   const [name, setName] = useState("");
   const [businessName, setBusinessName] = useState("");
   const valid = name.trim().length >= 2 && businessName.trim().length >= 2;
 
   if (!hydrated || onboarded) return null;
+
+  const start = (demo: boolean) => {
+    const patch = {
+      name: name.trim(),
+      businessName: businessName.trim(),
+      onboarded: true,
+    };
+    if (demo) {
+      loadDemoData(patch);
+      toast.success("داده‌های نمونه بارگذاری شد — همه بخش‌ها را با اعداد واقعی ببینید");
+    } else {
+      updateProfile(patch);
+    }
+  };
 
   return (
     <Dialog open>
@@ -37,8 +53,7 @@ export function OnboardingDialog() {
             به فروش‌یار پرو خوش آمدید
           </DialogTitle>
           <DialogDescription className="text-right leading-relaxed">
-            سامانه کامل مدیریت فروش، فاکتور و انبارداری — کاملاً آفلاین و بدون سرور.
-            همه داده‌ها فقط روی همین دستگاه ذخیره می‌شود. برای شروع دو مورد زیر را پر کنید.
+            سامانه کامل مدیریت فروش، فاکتور و انبارداری. برای شروع دو مورد زیر را پر کنید.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
@@ -55,15 +70,19 @@ export function OnboardingDialog() {
               placeholder="مثلاً فروشگاه نمونه"
             />
           </div>
-          <Button
-            className="w-full"
-            disabled={!valid}
-            onClick={() =>
-              updateProfile({ name: name.trim(), businessName: businessName.trim(), onboarded: true })
-            }
-          >
-            شروع کار
-          </Button>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Button variant="outline" disabled={!valid} onClick={() => start(true)}>
+              <Sparkles className="h-4 w-4" />
+              شروع با داده نمونه
+            </Button>
+            <Button disabled={!valid} onClick={() => start(false)}>
+              شروع خالی
+            </Button>
+          </div>
+          <p className="text-center text-[11px] leading-relaxed text-muted-foreground">
+            با «داده نمونه» یک فروشگاه پرمشتری با فاکتور، خرید، انبار و صندوق فعال بارگذاری می‌شود؛ هر زمان می‌توانید از
+            تنظیمات همه را پاک کنید.
+          </p>
         </div>
       </DialogContent>
     </Dialog>

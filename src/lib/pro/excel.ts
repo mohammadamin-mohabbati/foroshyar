@@ -169,7 +169,7 @@ export async function exportProExcel(): Promise<void> {
     const r = ws.rowCount + 2;
     ws.mergeCells(r, 1, r, colCount);
     const c = ws.getCell(r, 1);
-    c.value = "خروجی نرم‌افزار فروش‌یار پرو — سامانه مدیریت فروش، فاکتور و انبارداری (کاملاً آفلاین)";
+    c.value = "خروجی نرم‌افزار فروش‌یار پرو — سامانه مدیریت فروش، فاکتور و انبارداری";
     c.font = { name: "Vazirmatn", size: 9, italic: true, color: { argb: "FF8AA09A" } };
     c.alignment = { horizontal: "center" };
   };
