@@ -867,7 +867,7 @@ function AboutSection() {
     { label: "نسخه", value: toFa("1.1.0"), ltr: true },
     { label: "زبان و چیدمان", value: "فارسی — راست‌به‌چپ" },
     { label: "توسعه‌دهنده", value: "محمدامین محبتی" },
-    { label: "ایمیل", value: "mohammad.0088mohabbati@gmail.com", ltr: true },
+    { label: "ایمیل", value: "mohammadaminmohabbatii@gmail.com", ltr: true },
     { label: "شناسه بسته", value: "ir.mohabbati.froshyar.desktop", ltr: true },
   ];
 
