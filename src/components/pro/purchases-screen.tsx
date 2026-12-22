@@ -1,6 +1,6 @@
 "use client";
 
-/* فروش‌یار پرو — ماژول خرید و فاکتور خرید
+/* فروش‌یار — ماژول خرید و فاکتور خرید
    ثبت فاکتور خرید، رسید انبار خودکار، پرداخت‌های صندوق و پیش‌نمایش چاپی */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -77,6 +77,7 @@ import {
   JalaliDatePicker,
   MoneyInput,
   PageHeader,
+  PrintMount,
   QtyInput,
   SearchInput,
   SectionCard,
@@ -1568,8 +1569,18 @@ function PurchasePaper({ purchase }: { purchase: Purchase }) {
           </tbody>
         </table>
 
-        {/* جمع‌ها و مبلغ به حروف */}
+        {/* مبلغ به حروف و توضیحات — سمت راست، جمع‌ها سمت چپ */}
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="rounded-lg border border-neutral-200 p-3 text-[11px] leading-6">
+            <p className="font-bold text-neutral-500">مبلغ به حروف</p>
+            <p className="mt-1">{moneyToPersianWords(totals.total, currency)} تمام</p>
+            {purchase.note && (
+              <>
+                <p className="mt-3 font-bold text-neutral-500">توضیحات</p>
+                <p className="mt-1 whitespace-pre-wrap">{purchase.note}</p>
+              </>
+            )}
+          </div>
           <div className="space-y-1.5">
             <PaperRow label="جمع اقلام" value={fmtMoney(totals.itemsGross, currency)} />
             <PaperRow label="تخفیف" value={fmtMoney(totals.invoiceDiscount, currency)} />
@@ -1581,16 +1592,6 @@ function PurchasePaper({ purchase }: { purchase: Purchase }) {
             </div>
             <PaperRow label="پرداخت‌شده" value={fmtMoney(paid, currency)} />
             <PaperRow label="مانده" value={fmtMoney(remaining, currency)} />
-          </div>
-          <div className="rounded-lg border border-neutral-200 p-3 text-[11px] leading-6">
-            <p className="font-bold text-neutral-500">مبلغ به حروف</p>
-            <p className="mt-1">{moneyToPersianWords(totals.total, currency)} تمام</p>
-            {purchase.note && (
-              <>
-                <p className="mt-3 font-bold text-neutral-500">توضیحات</p>
-                <p className="mt-1 whitespace-pre-wrap">{purchase.note}</p>
-              </>
-            )}
           </div>
         </div>
 
@@ -1638,23 +1639,32 @@ function PurchasePaper({ purchase }: { purchase: Purchase }) {
 
 function PurchasePreviewDialog({ purchase, onClose }: { purchase: Purchase; onClose: () => void }) {
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>پیش‌نمایش فاکتور خرید {purchase.number}</DialogTitle>
-          <DialogDescription>نسخه چاپی سند — با دکمه چاپ فقط همین برگه چاپ می‌شود.</DialogDescription>
-        </DialogHeader>
-        <PurchasePaper purchase={purchase} />
-        <DialogFooter className="gap-2 sm:gap-2">
-          <Button variant="outline" onClick={onClose}>
-            بستن
-          </Button>
-          <Button onClick={() => window.print()} className="gap-1.5">
-            <Printer className="h-4 w-4" />
-            چاپ
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <>
+      <Dialog open onOpenChange={(o) => !o && onClose()}>
+        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>پیش‌نمایش فاکتور خرید {purchase.number}</DialogTitle>
+            <DialogDescription className="sr-only">پیش‌نمایش برگه سند</DialogDescription>
+          </DialogHeader>
+          <PurchasePaper purchase={purchase} />
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button variant="outline" onClick={onClose}>
+              بستن
+            </Button>
+            <Button onClick={() => window.print()} className="gap-1.5">
+              <Printer className="h-4 w-4" />
+              چاپ
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* نسخه چاپی — همان برگه پیش‌نمایش، مستقیم زیر body */}
+      <PrintMount>
+        <div className="fy-print-sheet">
+          <PurchasePaper purchase={purchase} />
+        </div>
+      </PrintMount>
+    </>
   );
 }

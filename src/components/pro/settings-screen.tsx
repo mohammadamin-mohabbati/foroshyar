@@ -1,6 +1,6 @@
 "use client";
 
-/* فروش‌یار پرو — ماژول تنظیمات
+/* فروش‌یار — ماژول تنظیمات
    پروفایل، تصاویر برگه‌ها، اطلاعات پرداخت، فاکتور و باشگاه، ظاهر،
    پشتیبان‌گیری و بازیابی، خروجی اکسل، داده‌ها و درباره — کاملاً کلاینت-محلی */
 
@@ -691,8 +691,7 @@ function BackupSection() {
         )}
 
         <p className="text-[11px] leading-relaxed text-muted-foreground">
-          نسخه پشتیبان شامل همه داده‌هاست: کالاها، مشتریان، تأمین‌کنندگان، فاکتورها، انبار، صندوق و تنظیمات. برای
-          انتقال به دستگاه دیگر، فایل دانلودشده را در همان بخش «بازیابی از فایل» انتخاب کنید.
+          نسخه پشتیبان شامل همه داده‌هاست؛ فایل دانلودشده را برای انتقال به دستگاه دیگر در بخش «بازیابی از فایل» انتخاب کنید.
         </p>
       </div>
 
@@ -800,8 +799,7 @@ function DataSection() {
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 rounded-2xl border p-4">
           <p className="text-xs leading-relaxed text-muted-foreground">
-            یک مجموعه کامل داده نمونه شامل کالا، انبار، فاکتور، خرید، مرجوعی و صندوق بارگذاری می‌شود تا همه بخش‌ها را با
-            اعداد واقعی ببینید. داده‌های فعلی جایگزین می‌شوند.
+            داده‌های نمونه جایگزین داده‌های فعلی می‌شوند.
           </p>
           <div>
             <Button variant="outline" onClick={() => setConfirmDemo(true)}>
@@ -812,8 +810,7 @@ function DataSection() {
         </div>
         <div className="flex flex-col gap-3">
           <p className="text-xs leading-relaxed text-muted-foreground">
-            پاک‌سازی کامل همه داده‌ها شامل کالاها، فاکتورها، مشتریان، تأمین‌کنندگان، گردش انبار، صندوق و تنظیمات. پیش از
-            ادامه، در صورت نیاز نسخه پشتیبان تهیه کنید. این عملیات قابل بازگشت نیست.
+            همه داده‌ها پاک می‌شوند؛ پیش از ادامه در صورت نیاز نسخه پشتیبان تهیه کنید. این عملیات قابل بازگشت نیست.
           </p>
           <div>
             <Button variant="destructive" onClick={() => setConfirm1(true)}>
@@ -863,18 +860,19 @@ function DataSection() {
   );
 }
 
-/* ---------------- ۹) درباره فروش‌یار پرو ---------------- */
+/* ---------------- ۹) درباره فروش‌یار ---------------- */
 
 function AboutSection() {
   const rows: { label: string; value: string; ltr?: boolean }[] = [
-    { label: "نسخه", value: toFa("1.0.0"), ltr: true },
+    { label: "نسخه", value: toFa("1.1.0"), ltr: true },
     { label: "زبان و چیدمان", value: "فارسی — راست‌به‌چپ" },
-    { label: "سازنده", value: "محمدامین محبتی" },
+    { label: "توسعه‌دهنده", value: "محمدامین محبتی" },
+    { label: "ایمیل", value: "mohammad.0088mohabbati@gmail.com", ltr: true },
     { label: "شناسه بسته", value: "ir.mohabbati.froshyar.desktop", ltr: true },
   ];
 
   return (
-    <SectionCard title="درباره فروش‌یار پرو" icon={Info}>
+    <SectionCard title="درباره فروش‌یار" icon={Info}>
       <div className="grid gap-1">
         {rows.map((r, i) => (
           <div key={r.label}>

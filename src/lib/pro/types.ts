@@ -1,6 +1,6 @@
 "use client";
 
-/* فروش‌یار پرو — مدل داده مشترک همه ماژول‌ها
+/* فروش‌یار — مدل داده مشترک همه ماژول‌ها
    واحد داده پرو */
 
 export type ThemeId = "green" | "purple" | "pink" | "orange" | "turquoise" | "gold";

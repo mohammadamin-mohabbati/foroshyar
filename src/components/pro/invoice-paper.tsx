@@ -1,12 +1,13 @@
 "use client";
 
-/* فروش‌یار پرو — برگه چاپی فاکتور (A4)
+/* فروش‌یار — برگه چاپی فاکتور (A4)
    کاملاً معرفی (presentational) — همه رنگ‌ها مشکی روی سفید، جز نوار سبز عنوان */
 
 import { useStore } from "@/lib/pro/store";
 import { PAY_METHOD_LABEL, type Invoice, type Profile } from "@/lib/pro/types";
 import {
   PAY_STATE_LABEL,
+  customerStats,
   fmtMoney,
   invoiceTotals,
   itemDiscount,
@@ -61,6 +62,9 @@ const TH = "border border-gray-300 px-2 py-1.5 font-bold";
 
 export function InvoicePaper({ invoice }: { invoice: Invoice }) {
   const profile: Profile = useStore((s) => s.profile);
+  const customers = useStore((s) => s.customers);
+  const invoices = useStore((s) => s.invoices);
+  const returns = useStore((s) => s.returns);
   const currency = profile.currency;
   const isSale = invoice.type === "sale";
 
@@ -68,6 +72,9 @@ export function InvoicePaper({ invoice }: { invoice: Invoice }) {
   const paid = paidTotal(invoice);
   const remaining = remainingOf(invoice);
   const stateLabel = PAY_STATE_LABEL[paymentStateOf(invoice)];
+
+  /* امتیاز باشگاه مشتریِ طرف حساب */
+  const stat = invoice.customerId ? customerStats(customers, invoices, returns, profile).get(invoice.customerId) : undefined;
 
   const hasPayInfo = Boolean(
     profile.cardNumber || profile.sheba || profile.accountNumber || profile.bankName || profile.accountHolder
@@ -86,7 +93,7 @@ export function InvoicePaper({ invoice }: { invoice: Invoice }) {
             <img src={profile.logo} alt="لوگوی کسب‌وکار" className="h-16 w-16 shrink-0 rounded-lg object-contain" />
           )}
           <div className="min-w-0">
-            <p className="truncate text-lg font-extrabold">{profile.businessName || "فروش‌یار پرو"}</p>
+            <p className="truncate text-lg font-extrabold">{profile.businessName || "فروش‌یار"}</p>
             {profile.businessAddress && (
               <p className="mt-1 text-xs leading-relaxed text-gray-500">{profile.businessAddress}</p>
             )}
@@ -103,9 +110,9 @@ export function InvoicePaper({ invoice }: { invoice: Invoice }) {
           </div>
         </div>
         <div className="shrink-0 text-left">
-          <p className="text-sm font-extrabold text-gray-400">فروش‌یار پرو</p>
+          <p className="text-sm font-extrabold text-gray-400">فروش‌یار</p>
           <p className="mt-0.5 text-[10px] text-gray-400">
-            نسخه {faNum(1)}.{faNum(0)}.{faNum(0)} — سامانه مدیریت فروش
+            نسخه {faNum(1)}.{faNum(1)}.{faNum(0)} — سامانه مدیریت فروش
           </p>
         </div>
       </div>
@@ -178,8 +185,8 @@ export function InvoicePaper({ invoice }: { invoice: Invoice }) {
         </tbody>
       </table>
 
-      {/* جمع‌ها */}
-      <div className="mt-4 flex justify-start">
+      {/* جمع‌ها — سمت چپ برگه */}
+      <div className="mt-4 flex justify-end">
         <div className="w-full max-w-xs space-y-1.5 text-xs">
           <TotalRow label="جمع اقلام" value={fmtMoney(t.itemsGross, currency)} />
           <TotalRow label="تخفیف اقلام" value={fmtMoney(t.itemsDiscount, currency)} />
@@ -195,6 +202,9 @@ export function InvoicePaper({ invoice }: { invoice: Invoice }) {
           </div>
           {isSale && <TotalRow label="پرداخت‌شده" value={fmtMoney(paid, currency)} />}
           {isSale && <TotalRow label="مانده" value={fmtMoney(remaining, currency)} />}
+          {isSale && stat && stat.points > 0 && (
+            <TotalRow label="امتیاز کسب‌شده" value={`${faNum(stat.points)} امتیاز`} />
+          )}
         </div>
       </div>
 
@@ -259,7 +269,7 @@ export function InvoicePaper({ invoice }: { invoice: Invoice }) {
         <div className="min-w-0 space-y-1">
           <p className="font-bold text-gray-700">{profile.footerThanks || "با تشکر از اعتماد شما"}</p>
           <p className="text-gray-500">
-            {profile.businessName || "فروش‌یار پرو"}
+            {profile.businessName || "فروش‌یار"}
             {profile.footerNote ? ` — ${profile.footerNote}` : ""}
           </p>
         </div>

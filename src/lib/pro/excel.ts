@@ -1,6 +1,6 @@
 "use client";
 
-/* فروش‌یار پرو — خروجی اکسل حرفه‌ای چندشیتی
+/* فروش‌یار — خروجی اکسل حرفه‌ای چندشیتی
    RTL، فونت Vazirmatn، تم سبز، سطر منجمد، مبالغ عدد خام با قالب #,##0 */
 
 import { useStore } from "./store";
@@ -159,7 +159,7 @@ export async function exportProExcel(): Promise<void> {
   const s = useStore.getState();
   const ExcelJS = await loadExcelJS();
   const wb = new ExcelJS.Workbook();
-  wb.creator = "فروش‌یار پرو";
+  wb.creator = "فروش‌یار";
   wb.created = new Date();
   const cur: Currency = s.profile.currency;
   const money = (n: number) => Math.round(n);
@@ -169,7 +169,7 @@ export async function exportProExcel(): Promise<void> {
     const r = ws.rowCount + 2;
     ws.mergeCells(r, 1, r, colCount);
     const c = ws.getCell(r, 1);
-    c.value = "خروجی نرم‌افزار فروش‌یار پرو — سامانه مدیریت فروش، فاکتور و انبارداری";
+    c.value = "خروجی نرم‌افزار فروش‌یار — سامانه مدیریت فروش، فاکتور و انبارداری";
     c.font = { name: "Vazirmatn", size: 9, italic: true, color: { argb: "FF8AA09A" } };
     c.alignment = { horizontal: "center" };
   };
@@ -211,7 +211,7 @@ export async function exportProExcel(): Promise<void> {
     const last = 3;
     ws.mergeCells(1, 1, 1, last);
     const t = ws.getCell(1, 1);
-    t.value = "گزارش خلاصه مدیریتی فروش‌یار پرو";
+    t.value = "گزارش خلاصه مدیریتی فروش‌یار";
     t.font = { name: "Vazirmatn", size: 14, bold: true, color: { argb: "FFFFFFFF" } };
     t.fill = { type: "pattern", pattern: "solid", fgColor: { argb: GREEN_DEEP } };
     t.alignment = { horizontal: "center", vertical: "middle" };
@@ -254,7 +254,7 @@ export async function exportProExcel(): Promise<void> {
       { header: "توضیحات", width: 26 },
     ];
     const hr = styleSheetHeader(ws, "فاکتورهای فروش", cols, [
-      `${s.profile.businessName || "فروش‌یار پرو"} — تاریخ خروجی: ${exportedAt}`,
+      `${s.profile.businessName || "فروش‌یار"} — تاریخ خروجی: ${exportedAt}`,
     ]);
     const sales = [...s.invoices].sort((a, b) => b.issueDate - a.issueDate);
     let sumTotal = 0, sumPaid = 0, sumRem = 0, sumTax = 0;
@@ -309,7 +309,7 @@ export async function exportProExcel(): Promise<void> {
       { header: "توضیحات", width: 26 },
     ];
     const hr = styleSheetHeader(ws, "فاکتورهای خرید", cols, [
-      `${s.profile.businessName || "فروش‌یار پرو"} — تاریخ خروجی: ${exportedAt}`,
+      `${s.profile.businessName || "فروش‌یار"} — تاریخ خروجی: ${exportedAt}`,
     ]);
     const list = [...s.purchases].sort((a, b) => b.issueDate - a.issueDate);
     let sumT = 0, sumP = 0, sumR = 0;
@@ -355,7 +355,7 @@ export async function exportProExcel(): Promise<void> {
       { header: "وفاداری", width: 11 },
     ];
     const hr = styleSheetHeader(ws, "مشتریان و باشگاه مشتریان", cols, [
-      `${s.profile.businessName || "فروش‌یار پرو"} — تاریخ خروجی: ${exportedAt}`,
+      `${s.profile.businessName || "فروش‌یار"} — تاریخ خروجی: ${exportedAt}`,
     ]);
     const list = [...s.customers].sort((a, b) => a.name.localeCompare(b.name, "fa"));
     list.forEach((c, i) => {
@@ -402,7 +402,7 @@ export async function exportProExcel(): Promise<void> {
       { header: "مانده بدهی", width: 13, num: true },
     ];
     const hr = styleSheetHeader(ws, "تأمین‌کنندگان", cols, [
-      `${s.profile.businessName || "فروش‌یار پرو"} — تاریخ خروجی: ${exportedAt}`,
+      `${s.profile.businessName || "فروش‌یار"} — تاریخ خروجی: ${exportedAt}`,
     ]);
     [...s.suppliers].sort((a, b) => a.name.localeCompare(b.name, "fa")).forEach((sp, i) => {
       const st = stats.get(sp.id);
@@ -439,7 +439,7 @@ export async function exportProExcel(): Promise<void> {
       { header: "ارزش به فروش", width: 15, num: true },
     ];
     const hr = styleSheetHeader(ws, "موجودی انبار", cols, [
-      `${s.profile.businessName || "فروش‌یار پرو"} — تاریخ خروجی: ${exportedAt}`,
+      `${s.profile.businessName || "فروش‌یار"} — تاریخ خروجی: ${exportedAt}`,
       `انبارها: ${s.warehouses.map((w) => w.name).join("، ")}`,
     ]);
     let sumCost = 0, sumRetail = 0, lowCount = 0;
@@ -489,7 +489,7 @@ export async function exportProExcel(): Promise<void> {
       { header: "توضیح", width: 32 },
     ];
     const hr = styleSheetHeader(ws, "گردش کالا در انبار — ۱۰۰۰ گردش اخیر", cols, [
-      `${s.profile.businessName || "فروش‌یار پرو"} — تاریخ خروجی: ${exportedAt}`,
+      `${s.profile.businessName || "فروش‌یار"} — تاریخ خروجی: ${exportedAt}`,
     ]);
     const list = [...s.stockMovements].sort((a, b) => b.createdAt - a.createdAt).slice(0, 1000);
     list.forEach((m, i) => {
@@ -526,7 +526,7 @@ export async function exportProExcel(): Promise<void> {
       { header: "مبلغ", width: 15, num: true },
     ];
     const hr = styleSheetHeader(ws, "تراکنش‌های صندوق و بانک — ۱۰۰۰ تراکنش اخیر", cols, [
-      `${s.profile.businessName || "فروش‌یار پرو"} — تاریخ خروجی: ${exportedAt}`,
+      `${s.profile.businessName || "فروش‌یار"} — تاریخ خروجی: ${exportedAt}`,
     ]);
     const list = [...s.transactions].sort((a, b) => b.date - a.date).slice(0, 1000);
     let sumIn = 0, sumOut = 0;
@@ -568,7 +568,7 @@ export async function exportProExcel(): Promise<void> {
       { header: "برگشت انبار", width: 12 },
     ];
     const hr = styleSheetHeader(ws, "مرجوعی‌های فروش", cols, [
-      `${s.profile.businessName || "فروش‌یار پرو"} — تاریخ خروجی: ${exportedAt}`,
+      `${s.profile.businessName || "فروش‌یار"} — تاریخ خروجی: ${exportedAt}`,
     ]);
     const list = [...s.returns].sort((a, b) => b.createdAt - a.createdAt);
     let sum = 0;
@@ -606,7 +606,7 @@ export async function exportProExcel(): Promise<void> {
       { header: "تاریخ", width: 12 },
     ];
     const hr = styleSheetHeader(ws, "تاریخچه تغییرات قیمت — ۱۰۰۰ مورد اخیر", cols, [
-      `${s.profile.businessName || "فروش‌یار پرو"} — تاریخ خروجی: ${exportedAt}`,
+      `${s.profile.businessName || "فروش‌یار"} — تاریخ خروجی: ${exportedAt}`,
     ]);
     const list = [...s.priceChanges].sort((a, b) => b.createdAt - a.createdAt).slice(0, 1000);
     list.forEach((c, i) => {

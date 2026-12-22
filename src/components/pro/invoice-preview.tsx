@@ -1,12 +1,13 @@
 "use client";
 
-/* فروش‌یار پرو — پیش‌نمایش و چاپ فاکتور روی برگه A4 */
+/* فروش‌یار — پیش‌نمایش و چاپ فاکتور روی برگه A4 */
 
 import { useState } from "react";
 import { Printer, Undo2 } from "lucide-react";
 import type { Invoice } from "@/lib/pro/types";
 import { faNum } from "@/lib/persian";
 import { Button } from "@/components/ui/button";
+import { PrintMount } from "@/components/pro/ui";
 import {
   Dialog,
   DialogContent,
@@ -44,7 +45,7 @@ export function InvoicePreviewDialog({
                 پیش‌نمایش {isSale ? "فاکتور فروش" : "پیش‌فاکتور"}
                 {invoice ? ` ${showNumber(invoice.number)}` : ""}
               </DialogTitle>
-              <DialogDescription>برگه آماده چاپ — با دکمه چاپ فقط همین فاکتور روی کاغذ چاپ می‌شود.</DialogDescription>
+              <DialogDescription className="sr-only">پیش‌نمایش برگه سند</DialogDescription>
             </DialogHeader>
             <div className="flex items-center gap-2">
               {isSale && invoice && (
@@ -66,6 +67,15 @@ export function InvoicePreviewDialog({
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* نسخه چاپی — همان برگه پیش‌نمایش، مستقیم زیر body */}
+      {invoice && open && (
+        <PrintMount>
+          <div className="fy-print-sheet">
+            <InvoicePaper invoice={invoice} />
+          </div>
+        </PrintMount>
+      )}
 
       {invoice && <ReturnDialog invoice={invoice} open={returnOpen} onOpenChange={setReturnOpen} />}
     </>

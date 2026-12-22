@@ -1,6 +1,6 @@
 "use client";
 
-/* فروش‌یار پرو — صفحه مشتریان
+/* فروش‌یار — صفحه مشتریان
    فهرست مشتریان، مانده حساب، کارت حساب و دفتر عملیات */
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";

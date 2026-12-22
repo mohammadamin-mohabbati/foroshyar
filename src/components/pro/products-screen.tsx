@@ -1,6 +1,6 @@
 "use client";
 
-/* فروش‌یار پرو — صفحه کالاها و خدمات
+/* فروش‌یار — صفحه کالاها و خدمات
    فهرست کالا/خدمت، دسته‌بندی‌ها، موجودی، تاریخچه قیمت */
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";

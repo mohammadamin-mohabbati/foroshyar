@@ -1,6 +1,7 @@
 "use client";
 
-/* فروش‌یار — اپلیکیشن صدور فاکتور آفلاین */
+/* فروش‌یار — اپلیکیشن صدور فاکتور آفلاین
+   واریانت ساخت: موبایل (اندروید) یا ویندوز — در زمان ساخت تعیین می‌شود */
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -25,17 +26,26 @@ import { WarehouseScreen } from "@/components/froshyar/warehouse-screen";
 import { ReturnsScreen } from "@/components/froshyar/returns-screen";
 import { PriceStatsScreen } from "@/components/froshyar/price-stats-screen";
 import { THEMES } from "@/lib/store";
+import { ProApp } from "@/components/pro/pro-app";
 
-const NAV_SCREENS: Screen[] = ["home", "invoices", "products", "customers"];
-
-/* ارتفاع هدر خالی بالای تمام صفحات */
-const TOP_HEADER_H = "h-12";
-
-const THEME_DEEP: Record<string, string> = Object.fromEntries(
-  THEMES.map((t) => [t.id, t.deep])
-);
+/** واریانت این بیلد — "windows" یا "mobile" */
+const VARIANT = process.env.NEXT_PUBLIC_VARIANT === "windows" ? "windows" : "mobile";
 
 export default function Page() {
+  if (VARIANT === "windows") return <ProApp />;
+  return <MobileApp />;
+}
+
+function MobileApp() {
+  const NAV_SCREENS: Screen[] = ["home", "invoices", "products", "customers"];
+
+  /* ارتفاع هدر خالی بالای تمام صفحات */
+  const TOP_HEADER_H = "h-12";
+
+  const THEME_DEEP: Record<string, string> = Object.fromEntries(
+    THEMES.map((t) => [t.id, t.deep])
+  );
+
   // تشخیص نصب روی کلاینت بدون setState داخل اثر
   const mounted = useSyncExternalStore(
     () => () => {},

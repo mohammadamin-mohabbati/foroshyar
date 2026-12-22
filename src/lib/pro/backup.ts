@@ -1,6 +1,6 @@
 "use client";
 
-/* فروش‌یار پرو — پشتیبان‌گیری و بازیابی + مهاجرت از فروش‌یار اندروید */
+/* فروش‌یار — پشتیبان‌گیری و بازیابی + مهاجرت از فروش‌یار اندروید */
 
 import { faNum } from "@/lib/persian";
 import { defaultProfile } from "./types";
@@ -91,7 +91,7 @@ function clampBool(v: unknown, dflt: boolean): boolean {
 export function validateProBackup(raw: unknown): { data: ProData } | string {
   if (!raw || typeof raw !== "object") return "فایل نامعتبر است";
   const obj = raw as Record<string, unknown>;
-  if (obj.app !== PRO_APP_ID) return "این فایل متعلق به فروش‌یار پرو نیست";
+  if (obj.app !== PRO_APP_ID) return "این فایل متعلق به فروش‌یار نیست";
   if (typeof obj.schema === "number" && obj.schema > 1) {
     return "نسخه فایل پشتیبان جدیدتر از نسخه برنامه است — ابتدا برنامه را به‌روزرسانی کنید";
   }
@@ -435,7 +435,7 @@ export function looksLikeMobileBackup(raw: unknown): boolean {
   return obj.app === "froshyar" && typeof obj.data === "object";
 }
 
-/** تبدیل داده فروش‌یار اندروید به داده فروش‌یار پرو */
+/** تبدیل داده فروش‌یار اندروید به داده فروش‌یار */
 export function mapMobileToPro(raw: MobileBackupRaw): { data: ProData; summary: string } | string {
   const d = raw.data;
   const mp = (d.profile ?? {}) as Record<string, unknown>;

@@ -1,6 +1,6 @@
 "use client";
 
-/* فروش‌یار پرو — استور مرکزی
+/* فروش‌یار — استور مرکزی
    استور مرکزی پرو؛ داده‌ها داخل همین واحد مدیریت می‌شوند */
 
 import { create } from "zustand";
@@ -164,6 +164,7 @@ interface ProState extends ProData, ProUi {
   deleteTransaction: (id: string) => { ok: boolean; error?: string };
   /* داده‌ها */
   restoreAll: (d: ProData) => void;
+  loadAccount: (d: ProData | null) => void;
   loadDemoData: (patch?: Partial<Profile>) => void;
   resetAll: () => void;
   markBackedUp: () => void;
@@ -287,6 +288,14 @@ const defaultData: ProData = {
   stockMovements: [],
   priceChanges: [],
 };
+
+/** داده‌ی خالی برای حساب کاری جدید — معرفی‌نامه برای تنظیمات جداگانه اجرا می‌شود */
+export function emptyProData(): ProData {
+  return {
+    ...defaultData,
+    profile: { ...defaultProfile, onboarded: false },
+  };
+}
 
 export const useStore = create<ProState>()(
   persist(
@@ -968,6 +977,34 @@ export const useStore = create<ProState>()(
           transactions: d.transactions,
           stockMovements: d.stockMovements,
           priceChanges: d.priceChanges,
+        })),
+      /** جابه‌جایی حساب کاری — کل داده‌ها با حساب مقصد جایگزین می‌شود؛ بدون داده یعنی حساب خالی */
+      loadAccount: (d) =>
+        set(() => ({
+          ...(d
+            ? {
+                profile: d.profile,
+                categories: d.categories,
+                products: d.products,
+                customers: d.customers,
+                suppliers: d.suppliers,
+                warehouses: d.warehouses,
+                invoices: d.invoices,
+                purchases: d.purchases,
+                returns: d.returns,
+                transfers: d.transfers,
+                countSessions: d.countSessions,
+                accounts: d.accounts,
+                transactions: d.transactions,
+                stockMovements: d.stockMovements,
+                priceChanges: d.priceChanges,
+              }
+            : emptyProData()),
+          screen: "dashboard",
+          sidebarOpen: false,
+          newInvoiceOpen: false,
+          newPurchaseOpen: false,
+          commandOpen: false,
         })),
       loadDemoData: (patch) => set(() => ({ ...buildDemoData(patch ?? {}) })),
       resetAll: () =>

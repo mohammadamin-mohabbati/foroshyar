@@ -1,38 +1,54 @@
 "use client";
 
-/* فروش‌یار پرو — پوسته اصلی: سایدبار، نوار بالا، نوار وضعیت، پالت فرمان */
+/* فروش‌یار — پوسته اصلی نسخه ویندوز: سایدبار، نوار بالا، نوار وضعیت، پالت فرمان */
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Award,
   BarChart3,
   Boxes,
-  Command as CommandIcon,
   FileText,
   LayoutDashboard,
   Moon,
   Package,
   PanelRightClose,
   PanelRightOpen,
+  Plus,
   RotateCcw,
   Settings,
   ShoppingCart,
   Sun,
   Truck,
+  UserRound,
   Users,
+  MoreVertical,
   Wallet,
-  Plus,
 } from "lucide-react";
+import { toast } from "sonner";
 import { useStore } from "@/lib/pro/store";
+import { useWorkAccounts, MAX_ACCOUNTS } from "@/lib/pro/user-accounts";
 import { SCREEN_LABEL, THEMES, type ScreenId } from "@/lib/pro/types";
-import { faDate, faDateLong, faNum } from "@/lib/persian";
+import { faDateLong, faNum } from "@/lib/persian";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Command,
   CommandEmpty,
@@ -164,13 +180,122 @@ function SidebarBrand({ compact }: { compact?: boolean }) {
       </span>
       {!compact && (
         <div className="min-w-0">
-          <p className="truncate text-sm font-extrabold">فروش‌یار پرو</p>
+          <p className="truncate text-sm font-extrabold">فروش‌یار</p>
           <p className="truncate text-[11px] text-muted-foreground">
             {profile.businessName || "سامانه فروش و انبارداری"}
           </p>
         </div>
       )}
     </div>
+  );
+}
+
+/* ---------------- منوی حساب‌های کاری ---------------- */
+
+function AccountMenu() {
+  const accounts = useWorkAccounts((s) => s.accounts);
+  const activeId = useWorkAccounts((s) => s.activeId);
+  const switchAccount = useWorkAccounts((s) => s.switchAccount);
+  const addAccount = useWorkAccounts((s) => s.addAccount);
+  const [addOpen, setAddOpen] = useState(false);
+  const [newName, setNewName] = useState("");
+
+  const active = accounts.find((a) => a.id === activeId);
+  const others = accounts.filter((a) => a.id !== activeId);
+  const full = accounts.length >= MAX_ACCOUNTS;
+
+  const submitAdd = () => {
+    if (addAccount(newName)) {
+      toast.success(`حساب «${newName.trim() || "جدید"}» ساخته شد — این حساب خالی است`);
+      setAddOpen(false);
+      setNewName("");
+    }
+  };
+
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="حساب‌های کاری"
+            title="حساب‌های کاری"
+            className="h-9 w-9"
+          >
+            <MoreVertical className="h-4.5 w-4.5" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64">
+          {/* حساب فعلی — همیشه گزینه اول */}
+          <DropdownMenuLabel className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2 text-muted-foreground">
+              <UserRound className="h-4 w-4 text-brand" />
+              حساب فعلی
+            </span>
+            <span className="max-w-32 truncate font-extrabold text-foreground">
+              {active?.name ?? "—"}
+            </span>
+          </DropdownMenuLabel>
+          {others.length > 0 && <DropdownMenuSeparator />}
+          {others.map((a) => (
+            <DropdownMenuItem
+              key={a.id}
+              onClick={() => {
+                if (switchAccount(a.id)) toast.success(`حساب «${a.name}» فعال شد`);
+              }}
+            >
+              <span className="truncate">{a.name}</span>
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuSeparator />
+          {/* افزودن حساب — همیشه آخرین گزینه */}
+          <DropdownMenuItem disabled={full} onClick={() => setAddOpen(true)}>
+            <Plus className="h-4 w-4" />
+            افزودن حساب
+          </DropdownMenuItem>
+          {full && (
+            <p className="px-2 pb-1.5 pt-0 text-[11px] text-muted-foreground">
+              سقف {faNum(MAX_ACCOUNTS)} حساب پر شده است
+            </p>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      {/* ساخت حساب جدید */}
+      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+        <DialogContent className="sm:max-w-sm" dir="rtl">
+          <DialogHeader className="text-right">
+            <DialogTitle>افزودن حساب</DialogTitle>
+            <DialogDescription>
+              حساب تازه بدون هیچ داده‌ای ساخته می‌شود؛ حساب فعلی و همه اطلاعات آن دست‌نخورده باقی می‌ماند.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="acc-name" className="text-xs">نام حساب (اختیاری)</Label>
+              <Input
+                id="acc-name"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="مثلاً فروشگاه دوم"
+                className="h-9 text-xs"
+              />
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              {faNum(accounts.length)} از {faNum(MAX_ACCOUNTS)} حساب ساخته شده است
+            </p>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setAddOpen(false)}>انصراف</Button>
+            <Button onClick={submitAdd} className="gap-1.5">
+              <Plus className="h-4 w-4" />
+              افزودن حساب
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -227,6 +352,8 @@ function CommandPalette() {
 export function ProApp() {
   useThemeApplier();
   const hydrated = useStore((s) => s.hydrated);
+  const accountsReady = useWorkAccounts((s) => s.hydrated);
+  const activeAccountId = useWorkAccounts((s) => s.activeId);
   const screen = useStore((s) => s.screen);
   const collapsed = useStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useStore((s) => s.toggleSidebar);
@@ -236,6 +363,11 @@ export function ProApp() {
   const setDark = useStore((s) => s.setDark);
   const dark = useStore((s) => s.profile.dark);
   const openNewInvoice = useStore((s) => s.openNewInvoice);
+
+  /* ساخت نخستین حساب کاری — بعد از آماده‌شدن هر دو حافظه */
+  useEffect(() => {
+    if (hydrated && accountsReady) useWorkAccounts.getState().bootstrap();
+  }, [hydrated, accountsReady]);
 
   /* کلید میان‌بر Ctrl+K و F2 */
   useEffect(() => {
@@ -299,7 +431,7 @@ export function ProApp() {
           <span className="animate-float-slow flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-b from-deep to-brand text-white shadow-xl shadow-primary/25">
             <Package className="h-8 w-8" />
           </span>
-          <p className="text-sm font-extrabold">فروش‌یار پرو</p>
+          <p className="text-sm font-extrabold">فروش‌یار</p>
           <p className="text-xs text-muted-foreground">در حال بارگذاری...</p>
         </div>
       </div>
@@ -341,7 +473,7 @@ export function ProApp() {
           </div>
           {!collapsed && (
             <p className="mt-2 px-1 text-[10px] text-muted-foreground">
-              نسخه {faNum(1)}.{faNum(0)}.{faNum(0)}
+              نسخه {faNum(1)}.{faNum(1)}.{faNum(0)}
             </p>
           )}
         </div>
@@ -373,25 +505,15 @@ export function ProApp() {
           </Button>
           <h1 className="truncate text-sm font-extrabold md:text-base">{title}</h1>
           <span className="mr-auto hidden items-center gap-2 text-xs text-muted-foreground lg:flex">
-            <span>{faDateLong(Date.now())}</span>
-            <span className="text-border">|</span>
-            <span dir="ltr">{faDate(Date.now())}</span>
+            {faDateLong(Date.now())}
           </span>
-          <div className="mr-auto flex items-center gap-1.5 lg:mr-0">
-            <Button
-              variant="outline"
-              size="sm"
-              className="hidden h-9 gap-2 text-xs text-muted-foreground sm:flex"
-              onClick={() => setCommandOpen(true)}
-            >
-              <CommandIcon className="h-3.5 w-3.5" />
-              جستجوی فرمان
-              <kbd className="rounded border bg-muted px-1 font-mono text-[10px]">Ctrl+K</kbd>
-            </Button>
+          <div className="mr-auto flex items-center gap-1.5 lg:mr-3">
             <Button size="sm" className="h-9 gap-1.5 text-xs" onClick={openNewInvoice}>
               <Plus className="h-4 w-4" />
               فاکتور جدید
             </Button>
+            {/* منوی حساب‌های کاری — در همه صفحات */}
+            <AccountMenu />
           </div>
         </header>
 
@@ -402,15 +524,13 @@ export function ProApp() {
 
         {/* نوار وضعیت — همیشه پایین */}
         <footer className="flex h-9 shrink-0 items-center justify-between gap-3 border-t bg-card px-4 text-[11px] text-muted-foreground">
-          <p className="truncate">
-            فروش‌یار پرو — سامانه مدیریت فروش، فاکتور و انبارداری
-          </p>
-          <p className="hidden shrink-0 sm:block">{faDate(Date.now())}</p>
+          <p className="truncate">فروش‌یار — مدیریت فروش، فاکتور و انبارداری</p>
+          <p className="hidden shrink-0 sm:block">{faDateLong(Date.now())}</p>
         </footer>
       </div>
 
       <CommandPalette />
-      <OnboardingDialog />
+      <OnboardingDialog key={activeAccountId} />
       <Toaster position="bottom-left" dir="rtl" richColors closeButton />
     </div>
   );

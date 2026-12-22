@@ -44,6 +44,7 @@ import { cn } from "@/lib/utils";
 import { ScreenHeader } from "./ui-bits";
 import { InvoicePaper } from "./invoice-paper";
 import { ReturnDialog } from "./return-dialog";
+import { PrintMount } from "@/components/print-mount";
 import { toast } from "sonner";
 
 export function InvoicePreview({
@@ -518,6 +519,15 @@ export function InvoicePreview({
           invoiceId={invoice.id}
           onClose={() => setReturnOpen(false)}
         />
+      )}
+
+      {/* نسخه چاپی — همان برگه پیش‌نمایش، دقیقاً مطابق آنچه دیده می‌شود */}
+      {!isNative && (
+        <PrintMount>
+          <div className="fy-print-sheet">
+            <InvoicePaper invoice={invoice} orientation="portrait" />
+          </div>
+        </PrintMount>
       )}
     </div>
   );

@@ -1,7 +1,6 @@
 "use client";
 
 /* ورود اولیه — فقط بار اول نمایش داده می‌شود */
-
 import { useState } from "react";
 import { Package, Sparkles } from "lucide-react";
 import { toast } from "sonner";
@@ -36,7 +35,7 @@ export function OnboardingDialog() {
     };
     if (demo) {
       loadDemoData(patch);
-      toast.success("داده‌های نمونه بارگذاری شد — همه بخش‌ها را با اعداد واقعی ببینید");
+      toast.success("داده‌های نمونه بارگذاری شد");
     } else {
       updateProfile(patch);
     }
@@ -50,10 +49,10 @@ export function OnboardingDialog() {
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-b from-deep to-brand text-white">
               <Package className="h-4.5 w-4.5" />
             </span>
-            به فروش‌یار پرو خوش آمدید
+            به فروش‌یار خوش آمدید
           </DialogTitle>
           <DialogDescription className="text-right leading-relaxed">
-            سامانه کامل مدیریت فروش، فاکتور و انبارداری. برای شروع دو مورد زیر را پر کنید.
+            نام خود و کسب‌وکار را وارد کنید.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
@@ -79,10 +78,6 @@ export function OnboardingDialog() {
               شروع خالی
             </Button>
           </div>
-          <p className="text-center text-[11px] leading-relaxed text-muted-foreground">
-            با «داده نمونه» یک فروشگاه پرمشتری با فاکتور، خرید، انبار و صندوق فعال بارگذاری می‌شود؛ هر زمان می‌توانید از
-            تنظیمات همه را پاک کنید.
-          </p>
         </div>
       </DialogContent>
     </Dialog>
