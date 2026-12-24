@@ -92,6 +92,7 @@ jobs:
 
       - name: آپلود آرتیفکت (نگهداری خروجی در Actions)
         uses: actions/upload-artifact@v4
+        continue-on-error: true # نسخه اصلی همیشه در Releases منتشر می‌شود؛ آرتیفکت فقط پشتیبان است
         with:
           name: Froshyar-${{ env.VERSION }}
           path: apk-out/*
