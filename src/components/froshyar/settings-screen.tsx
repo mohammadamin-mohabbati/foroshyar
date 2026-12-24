@@ -690,8 +690,11 @@ function AccountsMenu() {
   const activeId = useAccounts((s) => s.activeId);
   const addAccount = useAccounts((s) => s.addAccount);
   const switchAccount = useAccounts((s) => s.switchAccount);
+  const deleteAccount = useAccounts((s) => s.deleteAccount);
   const [addOpen, setAddOpen] = useState(false);
   const [name, setName] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<AccountMeta | null>(null);
 
   const active = accounts.find((a) => a.id === activeId);
   const others = accounts.filter((a) => a.id !== activeId);
@@ -719,9 +722,33 @@ function AccountsMenu() {
     }
   }
 
+  /* حذف حساب — با تایید جداگانه؛ منو بسته می‌شود تا پنجره تایید بالا بیاید */
+  function requestDelete(acc: AccountMeta) {
+    setMenuOpen(false);
+    setDeleteTarget(acc);
+  }
+
+  function confirmDelete() {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    const wasActive = target.id === activeId;
+    if (!deleteAccount(target.id)) {
+      toast.error("حذف حساب ممکن نشد");
+      setDeleteTarget(null);
+      return;
+    }
+    toast.success(`حساب «${target.name}» حذف شد`);
+    if (wasActive) {
+      const st = useAccounts.getState();
+      const next = st.accounts.find((a) => a.id === st.activeId);
+      if (next) toast.info(`به حساب «${next.name}» جابه‌جا شدید`);
+    }
+    setDeleteTarget(null);
+  }
+
   return (
     <>
-      <DropdownMenu dir="rtl">
+      <DropdownMenu dir="rtl" open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           <button
             aria-label="حساب‌های کاربری"
@@ -744,6 +771,18 @@ function AccountsMenu() {
                 {active?.name ?? "حساب ۱"}
               </span>
             </span>
+            {/* حذف حساب فعلی — فقط وقتی حساب دیگری هم وجود دارد */}
+            {others.length > 0 && (
+              <button
+                type="button"
+                aria-label="حذف حساب فعلی"
+                title="حذف حساب فعلی"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive active:scale-95"
+                onClick={() => requestDelete(active!)}
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
             <Check
               className="h-4 w-4 shrink-0 text-brand"
               strokeWidth={3}
@@ -764,6 +803,19 @@ function AccountsMenu() {
                 aria-hidden="true"
               />
               <span className="min-w-0 flex-1 truncate">{acc.name}</span>
+              {/* حذف این حساب — توقف انتشار رویداد تا انتخاب حساب اجرا نشود */}
+              <button
+                type="button"
+                aria-label={`حذف حساب ${acc.name}`}
+                title="حذف حساب"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive active:scale-95"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  requestDelete(acc);
+                }}
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+              </button>
             </DropdownMenuItem>
           ))}
 
@@ -830,6 +882,36 @@ function AccountsMenu() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* تایید حذف حساب — حساب آخر قابل حذف نیست و دکمه‌اش اصلاً نشان داده نمی‌شود */}
+      <AlertDialog
+        open={!!deleteTarget}
+        onOpenChange={(o) => {
+          if (!o) setDeleteTarget(null);
+        }}
+      >
+        <AlertDialogContent className="mx-auto max-w-sm rounded-3xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>حذف حساب «{deleteTarget?.name}»؟</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleteTarget?.id === activeId
+                ? `همه داده‌های این حساب — فاکتورها، مشتریان، کالاها و تنظیمات — برای همیشه حذف می‌شود و به حساب «${accounts.filter((a) => a.id !== deleteTarget.id)[0]?.name}» جابه‌جا می‌شوید.`
+                : "همه داده‌های ذخیره‌شده این حساب برای همیشه حذف می‌شود."}
+              <br />
+              این کار قابل بازگشت نیست.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="gap-2">
+            <AlertDialogCancel>انصراف</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-white hover:bg-destructive/90"
+              onClick={confirmDelete}
+            >
+              حذف کن
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

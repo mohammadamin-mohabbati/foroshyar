@@ -1,21 +1,37 @@
 "use client";
 
 /* تولید و اشتراک‌گذاری فاکتور: PNG / JPG / PDF
-   - اندروید (Capacitor): ذخیره در کش + Share Plugin → منوی اشتراک‌گذاری سیستم
+   - اندروید (Capacitor): ذخیره واقعی در پوشه Download/ForoshYar حافظه دستگاه
+     (پلاگین بومی SaveFile با MediaStore — بدون هیچ دسترسی، از اندروید ۱۰ به بعد)
+     و در نبود آن، Share Plugin → منوی اشتراک‌گذاری سیستم
    - وب: Web Share API، و در نبود پشتیبانی، دانلود مستقیم
 
    نکات مهم:
    - هنگام اشتراک فایل، text ارسال نمی‌شود (بعضی اپ‌ها مثل واتساپ/تلگرام با وجود
      text، فایل را نادیده می‌گیرند و فقط متن می‌رسد)
    - بستن پنجره اشتراک توسط کاربر = cancelled، نه خطا
-   - scale 3 برای کیفیت مناسب روی گوشی‌های پرتراکم */
+   - کیفیت خروجی: PNG و PDF با scale ۴ (PDF بدون افت کیفیت با PNG بی‌کاهش
+     داخل فایل جاسازی می‌شود)، JPG با scale ۳ و بالاترین کیفیت JPEG (۱.۰).
+     سقف بودجه پیکسل برای جلوگیری از OOM در فاکتورهای چندصفحه‌ای */
 
 import html2canvas from "html2canvas-pro";
 import { jsPDF } from "jspdf";
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin, type Plugin } from "@capacitor/core";
 import { Filesystem, Directory } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
 import type { ExportOrientation } from "@/lib/store";
+
+/* پلاگین بومی ذخیره فایل در پوشه Download عمومی دستگاه (اندروید)
+   — پیاده‌سازی جاوا در android/.../SaveFilePlugin.java */
+interface SaveFilePluginInterface extends Plugin {
+  saveToDownloads(options: {
+    data: string;
+    fileName: string;
+    mimeType: string;
+    subDir?: string;
+  }): Promise<{ path?: string; uri?: string }>;
+}
+const SaveFile = registerPlugin<SaveFilePluginInterface>("SaveFile");
 
 export type ExportFormat = "png" | "jpg" | "pdf";
 
@@ -127,12 +143,25 @@ async function buildExportCss(): Promise<string> {
   return css;
 }
 
-async function renderCanvas(el: HTMLElement, scale = 3): Promise<HTMLCanvasElement> {
+/* سقف بودجه پیکسل بوم — فاکتورهای خیلی بلند به‌جای کرش/OOM،
+   با کمی scale کمتر رندر می‌شوند (۲۴م پیکسل ≈ ۴×۴.۹م) */
+const MAX_CANVAS_PIXELS = 24_000_000;
+
+async function renderCanvas(
+  el: HTMLElement,
+  requestedScale = 3
+): Promise<HTMLCanvasElement> {
   if (document.fonts?.ready) {
     try {
       await document.fonts.ready;
     } catch (_) {}
   }
+
+  // scale امن: اگر بوم از بودجه پیکسل بزرگ‌تر شد، scale پایین می‌آید
+  const w = Math.max(1, el.offsetWidth || 1);
+  const h = Math.max(1, el.scrollHeight || el.offsetHeight || 1);
+  const fit = Math.sqrt(MAX_CANVAS_PIXELS / (w * h));
+  const scale = Math.max(1, Math.min(requestedScale, fit));
 
   const exportCss = await buildExportCss();
 
@@ -196,17 +225,18 @@ function buildPdf(
   const pageH = pageHmm - margin * 2; // ارتفاع مفید صفحه
   const mmPerPx = pageW / canvas.width;
   const fullImgH = canvas.height * mmPerPx;
-  const data = canvas.toDataURL("image/jpeg", 0.96);
+  /* PNG بی‌کاهش — برخلاف JPEG هیچ آرتیفکت فشردگی روی متن فارسی نمی‌گذارد */
+  const data = canvas.toDataURL("image/png");
 
   if (fullImgH <= pageH) {
-    pdf.addImage(data, "JPEG", margin, margin, pageW, fullImgH);
+    pdf.addImage(data, "PNG", margin, margin, pageW, fullImgH);
     return pdf.output("blob");
   }
 
   // کمی‌بلندتر از یک صفحه؟ با کوچک‌سازی جزئی در همان یک صفحه جا بده
   const shrinkW = canvas.width * pageH / canvas.height;
   if (shrinkW >= pageW * 0.75) {
-    pdf.addImage(data, "JPEG", (pageWmm - shrinkW) / 2, margin, shrinkW, pageH);
+    pdf.addImage(data, "PNG", (pageWmm - shrinkW) / 2, margin, shrinkW, pageH);
     return pdf.output("blob");
   }
 
@@ -227,8 +257,8 @@ function buildPdf(
     }
     if (!first) pdf.addPage();
     pdf.addImage(
-      slice.toDataURL("image/jpeg", 0.96),
-      "JPEG",
+      slice.toDataURL("image/png"),
+      "PNG",
       margin,
       margin,
       pageW,
@@ -257,15 +287,15 @@ async function buildBlob(
     await new Promise((r) =>
       requestAnimationFrame(() => requestAnimationFrame(() => r(null)))
     );
-    // PNG با وضوح بالاتر (برای بزرگ‌نمایی در چت‌ها)؛ JPG و PDF با وضوح چاپی بهینه
-    const canvas = await renderCanvas(node, format === "png" ? 4 : 3);
+    // PNG و PDF با بالاترین وضوح (PDF بی‌کاهش است)؛ JPG با وضوح چاپی و کیفیت کامل JPEG
+    const canvas = await renderCanvas(node, format === "jpg" ? 3 : 4);
 
     if (format === "pdf") {
       return { blob: buildPdf(canvas, name, orientation), fileName: `${name}.pdf` };
     }
 
     const mime = format === "png" ? "image/png" : "image/jpeg";
-    const blob = await canvasToBlob(canvas, mime, 0.96);
+    const blob = await canvasToBlob(canvas, mime, 1.0);
     return { blob, fileName: `${name}.${format}` };
   } finally {
     cleanup();
@@ -377,16 +407,35 @@ export async function shareInvoice(
   return "downloaded";
 }
 
-/* دانلود بومی اندروید — فایل واقعاً در حافظه‌ی دستگاه ذخیره می‌شود.
-   قبلاً از blob-URL استفاده می‌شد که در WebView اندروید هیچ کاری انجام
-   نمی‌داد (پیام «ذخیره شد» ولی فایلی ذخیره نمی‌شد). الان فایل در
-   پوشه‌ی عمومی Documents/ForoshYar ذخیره می‌شود؛ اگر نوشتن در آن مسدود
-   بود، صفحه‌ی اشتراک‌گذاری باز می‌شود تا کاربر از همان‌جا ذخیره کند. */
+/* ذخیره در پوشه‌ی عمومی Download/ForoshYar با پلاگین بومی MediaStore —
+   واقعاً در حافظه‌ی دستگاه و برای همه‌ی اپ‌های مدیریت فایل و گالری
+   قابل مشاهده است (اندروید ۱۰+ بدون هیچ دسترسی؛ قدیمی‌تر با مجوز ذخیره).
+   اگر این مسیر به هر دلیلی نشد: پوشه‌ی عمومی Documents (روش قدیمی) و
+   در نهایت صفحه‌ی اشتراک‌گذاری تا کاربر از همان‌جا ذخیره کند. */
 async function saveNativeFile(
   blob: Blob,
   fileName: string
 ): Promise<{ status: "saved" | "fallback-share"; path?: string }> {
   const base64 = await blobToBase64(blob);
+  const mimeType = blob.type || "application/octet-stream";
+
+  // ۱) مسیر اصلی: MediaStore → Download/ForoshYar (اندروید ۱۰+ بدون مجوز)
+  try {
+    const saved = await SaveFile.saveToDownloads({
+      data: base64,
+      fileName,
+      mimeType,
+      subDir: "ForoshYar",
+    });
+    return {
+      status: "saved",
+      path: saved.path || `Download/ForoshYar/${fileName}`,
+    };
+  } catch (_) {
+    /* مسیر بعدی */
+  }
+
+  // ۲) پوشه‌ی عمومی Documents (روش قبلی)
   try {
     await Filesystem.writeFile({
       path: `ForoshYar/${fileName}`,
@@ -396,24 +445,26 @@ async function saveNativeFile(
     });
     return { status: "saved", path: `Documents/ForoshYar/${fileName}` };
   } catch (_) {
-    // نوشتن در Documents ممکن نشد → کش + صفحه‌ی اشتراک (ذخیره از همان‌جا ممکن است)
-    try {
-      const cached = await Filesystem.writeFile({
-        path: fileName,
-        data: base64,
-        directory: Directory.Cache,
-      });
-      await Share.share({
-        title: fileName,
-        url: cached.uri,
-        dialogTitle: "ذخیره یا اشتراک‌گذاری فاکتور",
-      });
-      return { status: "fallback-share" };
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e ?? "");
-      if (/cancel/i.test(msg)) return { status: "fallback-share" };
-      throw e;
-    }
+    /* مسیر بعدی */
+  }
+
+  // ۳) آخرین راه: کش + صفحه‌ی اشتراک (ذخیره از همان‌جا ممکن است)
+  try {
+    const cached = await Filesystem.writeFile({
+      path: fileName,
+      data: base64,
+      directory: Directory.Cache,
+    });
+    await Share.share({
+      title: fileName,
+      url: cached.uri,
+      dialogTitle: "ذخیره یا اشتراک‌گذاری فاکتور",
+    });
+    return { status: "fallback-share" };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e ?? "");
+    if (/cancel/i.test(msg)) return { status: "fallback-share" };
+    throw e;
   }
 }
 

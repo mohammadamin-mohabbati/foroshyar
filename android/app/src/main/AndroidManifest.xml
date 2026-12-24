@@ -33,5 +33,9 @@
 
     <!-- Permissions -->
 
+    <!-- ذخیره فاکتور در پوشه Download — فقط برای اندروید ۹ و قدیمی‌تر؛
+         اندروید ۱۰ به بعد بدون هیچ دسترسی با MediaStore انجام می‌شود -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+
     <!-- برنامه کاملاً آفلاین است — هیچ دسترسی شبکه‌ای و اینترنتی ندارد -->
 </manifest>
