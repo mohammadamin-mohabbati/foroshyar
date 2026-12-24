@@ -225,6 +225,10 @@ function sanitizeItem(raw: unknown): InvoiceItem | null {
   if (!isObj(raw)) return null;
   const name = asText(raw.name, 200);
   if (!name) return null;
+  /* تخفیف جشنواره‌ای قلم — فقط وقتی مقدار معتبر دارد نگه داشته می‌شود */
+  const rawDiscType = asEnum(raw.discountType, ["percent", "amount"] as const, "percent");
+  const rawDiscValue = asNum(raw.discountValue, 0, 1e12, 0);
+  const hasDisc = rawDiscValue > 0;
   return {
     id: asText(raw.id, 64) || crypto.randomUUID(),
     name,
@@ -232,6 +236,12 @@ function sanitizeItem(raw: unknown): InvoiceItem | null {
     qty: asNum(raw.qty, 0, 1e7, 1),
     unit: asText(raw.unit, 20),
     productId: asText(raw.productId, 64) || undefined,
+    ...(hasDisc
+      ? {
+          discountType: rawDiscType,
+          discountValue: rawDiscType === "percent" ? Math.min(100, rawDiscValue) : rawDiscValue,
+        }
+      : {}),
   };
 }
 

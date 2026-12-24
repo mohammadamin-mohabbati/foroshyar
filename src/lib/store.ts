@@ -92,6 +92,8 @@ export interface InvoiceItem {
   qty: number;
   unit: string;
   productId?: string; // اتصال قلم فاکتور به کالای ثبت‌شده — برای کسر انبار
+  discountType?: DiscountType; // تخفیف جشنواره‌ای همین قلم (جدا از تخفیف کلی فاکتور)
+  discountValue?: number; // مقدار تخفیف قلم — درصد (۰ تا ۱۰۰) یا مبلغ از قیمت واحد
 }
 
 export interface Invoice {
@@ -114,10 +116,51 @@ export interface Invoice {
 }
 
 export interface Totals {
-  subtotal: number;
-  discount: number;
+  subtotal: number; // جمع کل اقلام با قیمت اصلی
+  itemsDiscount: number; // جمع تخفیف اقلام (جشنواره‌ای) — جدا از تخفیف کلی
+  discount: number; // تخفیف کلی فاکتور
   tax: number;
   total: number;
+}
+
+/* ---------------- تخفیف جشنواره‌ای هر قلم فاکتور ---------------- */
+
+/** آیا قلم تخفیف جشنواره‌ای دارد؟ */
+export function hasItemDiscount(
+  it: Pick<InvoiceItem, "discountType" | "discountValue">
+): boolean {
+  return (
+    (it.discountType === "percent" || it.discountType === "amount") &&
+    typeof it.discountValue === "number" &&
+    it.discountValue > 0
+  );
+}
+
+/** مبلغ تخفیف واحد قلم — درصدی یا مبلغی، هرگز بیشتر از قیمت واحد */
+export function itemUnitDiscount(
+  it: Pick<InvoiceItem, "price" | "discountType" | "discountValue">
+): number {
+  if (!hasItemDiscount(it)) return 0;
+  const price = Math.max(0, it.price || 0);
+  const d =
+    it.discountType === "percent"
+      ? Math.round((price * Math.min(it.discountValue ?? 0, 100)) / 100)
+      : Math.min(it.discountValue ?? 0, price);
+  return isFinite(d) && d > 0 ? Math.min(d, price) : 0;
+}
+
+/** قیمت واحد موثر قلم پس از تخفیف جشنواره‌ای — همان قیمت جدید که جای قیمت اصلی می‌نشیند */
+export function itemUnitPrice(
+  it: Pick<InvoiceItem, "price" | "discountType" | "discountValue">
+): number {
+  return Math.max(0, it.price || 0) - itemUnitDiscount(it);
+}
+
+/** جمع موثر قلم پس از تخفیف جشنواره‌ای */
+export function itemLineTotal(
+  it: Pick<InvoiceItem, "price" | "qty" | "discountType" | "discountValue">
+): number {
+  return itemUnitPrice(it) * Math.max(0, it.qty || 0);
 }
 
 /* عکس وضعیت کامل یک حساب کاربری — برای مدیریت چندحسابی؛
@@ -896,14 +939,17 @@ export function invoiceTotals(inv: {
   taxEnabled: boolean;
   taxRate: number;
 }): Totals {
-  const subtotal = inv.items.reduce((sum, it) => sum + it.price * it.qty, 0);
+  const subtotal = inv.items.reduce((sum, it) => sum + Math.max(0, it.price) * Math.max(0, it.qty), 0);
+  /* تخفیف جشنواره‌ای اقلام — جدا از تخفیف کلی فاکتور */
+  const itemsDiscount = inv.items.reduce((sum, it) => sum + itemUnitDiscount(it) * Math.max(0, it.qty), 0);
+  const afterItems = Math.max(0, subtotal - itemsDiscount);
   let discount =
     inv.discountType === "percent"
-      ? Math.round((subtotal * (inv.discountValue || 0)) / 100)
-      : Math.min(inv.discountValue || 0, subtotal);
+      ? Math.round((afterItems * (inv.discountValue || 0)) / 100)
+      : Math.min(inv.discountValue || 0, afterItems);
   if (!isFinite(discount) || discount < 0) discount = 0;
-  const taxable = subtotal - discount;
+  const taxable = afterItems - discount;
   const tax = inv.taxEnabled ? Math.round((taxable * (inv.taxRate || 0)) / 100) : 0;
   const total = taxable + tax;
-  return { subtotal, discount, tax, total };
+  return { subtotal, itemsDiscount, discount, tax, total };
 }

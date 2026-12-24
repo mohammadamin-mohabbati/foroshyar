@@ -16,7 +16,10 @@ import {
   formatSheba,
 } from "@/lib/format";
 import {
+  hasItemDiscount,
   invoiceTotals,
+  itemLineTotal,
+  itemUnitPrice,
   paymentStateOf,
   useStore,
   type ExportOrientation,
@@ -167,10 +170,22 @@ export const InvoicePaper = forwardRef<
                     {it.unit ? ` ${it.unit}` : ""}
                   </td>
                   <td className="px-1 py-2.5 text-center tabular-nums">
-                    {faNum(it.price)}
+                    {hasItemDiscount(it) ? (
+                      /* تخفیف جشنواره‌ای — قیمت اصلی خط‌خورده، کوچک‌تر و بالاتر؛ قیمت جدید جای آن می‌نشیند */
+                      <span className="block leading-tight">
+                        <span className="block text-[8.5px] text-[#94A3B8] line-through decoration-[#DC2626]/70">
+                          {faNum(it.price)}
+                        </span>
+                        <span className="block font-bold text-[#0F172A]">
+                          {faNum(itemUnitPrice(it))}
+                        </span>
+                      </span>
+                    ) : (
+                      faNum(it.price)
+                    )}
                   </td>
                   <td className="px-1 py-2.5 text-center font-bold tabular-nums">
-                    {faNum(it.price * it.qty)}
+                    {faNum(itemLineTotal(it))}
                   </td>
                 </tr>
               ))}
@@ -237,9 +252,16 @@ export const InvoicePaper = forwardRef<
             label="جمع کل اقلام"
             value={faMoney(totals.subtotal, profile.currency)}
           />
+          {totals.itemsDiscount > 0 && (
+            <TotalRow
+              label="تخفیف اقلام"
+              value={faMoney(totals.itemsDiscount, profile.currency)}
+              red
+            />
+          )}
           {totals.discount > 0 && (
             <TotalRow
-              label="تخفیف"
+              label={totals.itemsDiscount > 0 ? "تخفیف کلی" : "تخفیف"}
               value={faMoney(totals.discount, profile.currency)}
               red
             />

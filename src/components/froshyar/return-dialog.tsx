@@ -24,7 +24,9 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   REFUND_METHOD_LABEL,
   RETURN_REASON_LABEL,
+  hasItemDiscount,
   invoiceTotals,
+  itemUnitPrice,
   useStore,
   type RefundMethod,
   type ReturnItem,
@@ -98,7 +100,8 @@ export function ReturnDialog({
     .map((it) => ({
       id: it.id,
       name: it.name,
-      price: it.price,
+      /* مبلغ عودت بر اساس قیمت موثر قلم پس از تخفیف جشنواره‌ای — همان چیزی که مشتری واقعاً پرداخت کرده */
+      price: itemUnitPrice(it),
       qty: Math.min(picked.get(it.productId || it.name) ?? 0, returnable(it)),
       unit: it.unit,
       productId: it.productId,
@@ -191,7 +194,16 @@ export function ReturnDialog({
                         </p>
                       </div>
                       <span className="shrink-0 text-[11px] font-extrabold tabular-nums text-brand">
-                        {faMoney(it.price, currency)}
+                        {hasItemDiscount(it) ? (
+                          <span className="flex items-center gap-1">
+                            <span className="text-[9px] font-medium text-muted-foreground line-through">
+                              {faNum(it.price)}
+                            </span>
+                            {faMoney(itemUnitPrice(it), currency)}
+                          </span>
+                        ) : (
+                          faMoney(it.price, currency)
+                        )}
                       </span>
                       {checked && (
                         <QtyInput

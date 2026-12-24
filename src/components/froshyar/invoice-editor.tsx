@@ -4,6 +4,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  BadgePercent,
   Banknote,
   MapPin,
   Package,
@@ -23,7 +24,10 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  hasItemDiscount,
   invoiceTotals,
+  itemLineTotal,
+  itemUnitPrice,
   nextInvoiceNumber,
   useStore,
   type DiscountType,
@@ -126,6 +130,53 @@ export function InvoiceEditor({
   const [mName, setMName] = useState("");
   const [mPrice, setMPrice] = useState(0);
   const [mQty, setMQty] = useState(1);
+
+  /* دیالوگ تخفیف جشنواره‌ای قلم — جدا از تخفیف کلی فاکتور */
+  const [discItem, setDiscItem] = useState<{
+    id: string;
+    name: string;
+    type: DiscountType;
+    value: number;
+  } | null>(null);
+  const discTarget = discItem ? items.find((x) => x.id === discItem.id) ?? null : null;
+
+  function openItemDiscount(it: InvoiceItem) {
+    setDiscItem({
+      id: it.id,
+      name: it.name,
+      type: it.discountType ?? "percent",
+      value: it.discountValue ?? 0,
+    });
+  }
+
+  function applyItemDiscount() {
+    if (!discItem) return;
+    const value = Math.max(0, discItem.value);
+    setItems((prev) =>
+      prev.map((x) =>
+        x.id === discItem.id
+          ? {
+              ...x,
+              discountType: discItem.type,
+              discountValue: discItem.type === "percent" ? Math.min(100, value) : value,
+            }
+          : x
+      )
+    );
+    setDiscItem(null);
+  }
+
+  function removeItemDiscount() {
+    if (!discItem) return;
+    setItems((prev) =>
+      prev.map((x) =>
+        x.id === discItem.id
+          ? { ...x, discountType: undefined, discountValue: undefined }
+          : x
+      )
+    );
+    setDiscItem(null);
+  }
 
   const totals = useMemo(
     () =>
@@ -504,9 +555,39 @@ export function InvoiceEditor({
                         onChange={(n) => setPrice(it.id, n)}
                         className="h-6 w-[88px] rounded-md border-0 bg-muted/60 px-1 text-[10px]"
                       />
+                      {/* تخفیف جشنواره‌ای قلم — قیمت اصلی خط‌خورده، کوچک‌تر و بالاتر؛ قیمت با تخفیف جای آن می‌نشیند */}
+                      <button
+                        type="button"
+                        onClick={() => openItemDiscount(it)}
+                        aria-label={
+                          hasItemDiscount(it)
+                            ? `ویرایش تخفیف ${it.name}`
+                            : `افزودن تخفیف به ${it.name}`
+                        }
+                        className={cn(
+                          "flex h-4 max-w-full items-center justify-center gap-1 rounded px-1 text-[9px] leading-none transition-colors",
+                          hasItemDiscount(it)
+                            ? "bg-tint font-extrabold text-brand"
+                            : "font-bold text-muted-foreground/70 hover:text-brand"
+                        )}
+                      >
+                        {hasItemDiscount(it) ? (
+                          <>
+                            <span className="shrink-0 text-muted-foreground line-through decoration-destructive/70">
+                              {faNum(it.price)}
+                            </span>
+                            <span className="shrink-0">{faNum(itemUnitPrice(it))}</span>
+                          </>
+                        ) : (
+                          <>
+                            <BadgePercent className="h-2.5 w-2.5 shrink-0" />
+                            <span className="shrink-0">تخفیف</span>
+                          </>
+                        )}
+                      </button>
                     </div>
                     <span className="w-16 shrink-0 text-center text-[11px] font-extrabold tabular-nums text-brand">
-                      {faNum(it.price * it.qty)}
+                      {faNum(itemLineTotal(it))}
                     </span>
                     <button
                       type="button"
@@ -586,9 +667,17 @@ export function InvoiceEditor({
                 {faMoney(totals.subtotal, profile.currency)}
               </span>
             </div>
+            {totals.itemsDiscount > 0 && (
+              <div className="flex justify-between text-destructive">
+                <span>تخفیف اقلام</span>
+                <span className="font-bold tabular-nums">
+                  ‎-{faMoney(totals.itemsDiscount, profile.currency)}
+                </span>
+              </div>
+            )}
             {totals.discount > 0 && (
               <div className="flex justify-between text-destructive">
-                <span>تخفیف</span>
+                <span>{totals.itemsDiscount > 0 ? "تخفیف کلی" : "تخفیف"}</span>
                 <span className="font-bold tabular-nums">
                   ‎-{faMoney(totals.discount, profile.currency)}
                 </span>
@@ -804,6 +893,105 @@ export function InvoiceEditor({
               افزودن به فاکتور
             </Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* دیالوگ تخفیف جشنواره‌ای قلم */}
+      <Dialog open={discItem !== null} onOpenChange={(o) => !o && setDiscItem(null)}>
+        <DialogContent aria-describedby={undefined} className="mx-auto max-w-md rounded-3xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <BadgePercent className="h-4 w-4 text-brand" />
+              تخفیف جشنواره‌ای کالا
+            </DialogTitle>
+          </DialogHeader>
+          {discItem && (
+            <div className="space-y-4 pt-2">
+              <p className="truncate rounded-xl bg-muted/40 px-3 py-2 text-xs font-bold">
+                {discItem.name}
+              </p>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-muted-foreground">نوع تخفیف</span>
+                <div className="flex overflow-hidden rounded-lg border">
+                  <button
+                    type="button"
+                    onClick={() => setDiscItem({ ...discItem, type: "percent" })}
+                    className={cn(
+                      "px-4 py-1.5 text-xs font-bold",
+                      discItem.type === "percent"
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-card"
+                    )}
+                  >
+                    درصد
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDiscItem({ ...discItem, type: "amount" })}
+                    className={cn(
+                      "px-4 py-1.5 text-xs font-bold",
+                      discItem.type === "amount"
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-card"
+                    )}
+                  >
+                    مبلغ ({profile.currency === "toman" ? "تومان" : "ریال"})
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="d-value">
+                  {discItem.type === "percent" ? "مقدار تخفیف (٪)" : "مبلغ تخفیف از قیمت واحد"}
+                </Label>
+                <MoneyInput
+                  value={discItem.value}
+                  onChange={(n) => setDiscItem({ ...discItem, value: n })}
+                  placeholder="۰"
+                  className="h-11 rounded-xl bg-muted/40"
+                />
+              </div>
+
+              {/* پیش‌نمایش زنده — مثل جشنواره: قیمت اصلی خط‌خورده، قیمت جدید جای آن */}
+              {discTarget && (
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-tint px-3 py-2.5">
+                  <span className="text-xs font-bold text-deep">قیمت با تخفیف</span>
+                  <span className="flex items-center gap-1.5">
+                    {discTarget.price > 0 && (
+                      <span className="text-[11px] text-muted-foreground line-through decoration-destructive/70">
+                        {faNum(discTarget.price)}
+                      </span>
+                    )}
+                    <span className="text-sm font-extrabold tabular-nums text-brand">
+                      {faNum(
+                        itemUnitPrice({
+                          price: discTarget.price,
+                          discountType: discItem.type,
+                          discountValue: discItem.value,
+                        })
+                      )}
+                    </span>
+                  </span>
+                </div>
+              )}
+
+              <div className="flex gap-2">
+                {hasItemDiscount(discTarget ?? {}) && (
+                  <Button
+                    variant="outline"
+                    className="h-11 rounded-xl font-bold text-destructive hover:bg-destructive/10"
+                    onClick={removeItemDiscount}
+                  >
+                    حذف تخفیف
+                  </Button>
+                )}
+                <Button onClick={applyItemDiscount} className="h-11 flex-1 rounded-xl font-bold">
+                  ثبت تخفیف
+                </Button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>
