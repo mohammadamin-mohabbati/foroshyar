@@ -95,4 +95,4 @@ jobs:
         with:
           name: Froshyar-${{ env.VERSION }}
           path: apk-out/*
-          retention-days: 90
+          retention-days: 14
