@@ -3,6 +3,7 @@
 /* فروش‌یار — پشتیبان‌گیری و بازیابی + مهاجرت از فروش‌یار اندروید */
 
 import { faNum } from "@/lib/persian";
+import { APP_VERSION } from "@/lib/version";
 import { defaultProfile } from "./types";
 import type {
   Customer,
@@ -26,39 +27,25 @@ export interface ProBackupFile {
   data: ProData;
 }
 
-export function proBackupFileName(): string {
+export function proBackupFileName(suffix = ""): string {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `ForoshYar-Pro-Backup-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.json`;
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+  return `ForoshYar-Pro-Backup${suffix ? `-${suffix}` : ""}-${stamp}.json`;
 }
 
-/** ساخت فایل پشتیبان از وضعیت فعلی و دانلود آن */
-export function downloadProBackup(): void {
-  const s = useStore.getState();
+/** ساخت فایل پشتیبان از داده‌های داده‌شده و دانلود آن — نام فایل برگردانده می‌شود.
+    برای پشتیبان حساب فعال از downloadProBackup استفاده کنید (وضعیت آخرین پشتیبان را ثبت می‌کند).
+    برای پشتیبان اضطراری قبل از بازیابی یا پشتیبان حساب غیرفعال، همین تابع با suffix مناسب صدا زده می‌شود. */
+export function downloadProDataBackup(data: ProData, suffix = ""): string {
   const file: ProBackupFile = {
     app: PRO_APP_ID,
     schema: 1,
-    version: "1.0.0",
+    version: APP_VERSION,
     exportedAt: Date.now(),
-    data: {
-      profile: s.profile,
-      categories: s.categories,
-      products: s.products,
-      customers: s.customers,
-      suppliers: s.suppliers,
-      warehouses: s.warehouses,
-      invoices: s.invoices,
-      purchases: s.purchases,
-      returns: s.returns,
-      transfers: s.transfers,
-      countSessions: s.countSessions,
-      accounts: s.accounts,
-      transactions: s.transactions,
-      stockMovements: s.stockMovements,
-      priceChanges: s.priceChanges,
-    },
+    data,
   };
-  const name = proBackupFileName();
+  const name = proBackupFileName(suffix);
   const blob = new Blob([JSON.stringify(file)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -68,12 +55,35 @@ export function downloadProBackup(): void {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
-  useStore.getState().markBackedUp();
   import("sonner").then(({ toast }) =>
     toast.success(`نسخه پشتیبان «${name}» دانلود شد و در پوشه Downloads ویندوز ذخیره گردید`, {
       duration: 7000,
     })
   );
+  return name;
+}
+
+/** ساخت فایل پشتیبان از وضعیت فعلی و دانلود آن */
+export function downloadProBackup(): void {
+  const s = useStore.getState();
+  downloadProDataBackup({
+    profile: s.profile,
+    categories: s.categories,
+    products: s.products,
+    customers: s.customers,
+    suppliers: s.suppliers,
+    warehouses: s.warehouses,
+    invoices: s.invoices,
+    purchases: s.purchases,
+    returns: s.returns,
+    transfers: s.transfers,
+    countSessions: s.countSessions,
+    accounts: s.accounts,
+    transactions: s.transactions,
+    stockMovements: s.stockMovements,
+    priceChanges: s.priceChanges,
+  });
+  useStore.getState().markBackedUp();
 }
 
 function clampStr(v: unknown, max: number): string {

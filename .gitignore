@@ -86,3 +86,7 @@ tool-results/
 
 # اسکریپت‌های حاوی توکن/رمز — فقط لوکال
 scripts/set-signing-secrets.py
+
+# بسته‌های سنگین ویندوز — در مخزن کد نمی‌روند (در Release منتشر می‌شوند)
+public/download/ForoshYar.exe
+public/download/*.zip

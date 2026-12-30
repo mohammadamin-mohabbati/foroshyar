@@ -8,12 +8,14 @@ import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, Dispatch, SetStateAction } from "react";
 import {
   CloudUpload,
+  Copy,
   CreditCard,
   Database,
   Download,
   FileSpreadsheet,
   ImageUp,
   Info,
+  Mail,
   Moon,
   Palette,
   Receipt,
@@ -29,9 +31,11 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useStore, type ProData } from "@/lib/pro/store";
 import { THEMES, type Currency } from "@/lib/pro/types";
-import { downloadProBackup, readBackupFile } from "@/lib/pro/backup";
+import { downloadProBackup, downloadProDataBackup, readBackupFile } from "@/lib/pro/backup";
+import { currentProData } from "@/lib/pro/user-accounts";
 import { exportProExcel } from "@/lib/pro/excel";
-import { faNum, faDateLong, faTime, toFa } from "@/lib/persian";
+import { faNum, faDate, faDateLong, faTime, toFa } from "@/lib/persian";
+import { APP_VERSION, APP_BUILD, APP_RELEASE_TS } from "@/lib/version";
 import { digitsOnly, formatCardNumber } from "@/lib/format";
 import { fileToDataUrl } from "@/lib/image";
 import { PageHeader, SectionCard, ConfirmDialog, QtyInput, MoneyInput } from "@/components/pro/ui";
@@ -631,6 +635,13 @@ function BackupSection() {
 
   const doRestore = () => {
     if (!pending) return;
+    /* حفظ وضعیت فعلی: قبل از جایگزینی، یک پشتیبان اضطراری از همین حساب دانلود می‌شود
+       تا اگر بازیابی ناقص بود یا پشیمان شد، داده‌ها قابل بازیابی باشند */
+    try {
+      downloadProDataBackup(currentProData(), "PreRestore");
+    } catch {
+      /* اگر پشتیبان اضطراری دانلود نشد، بازیابی را متوقف نکن — کاربر قبلاً تایید کرده است */
+    }
     restoreAll(pending.data);
     toast.success(pending.kind === "mobile" ? pending.summary : "بازیابی انجام شد");
     setPending(null);
@@ -862,13 +873,27 @@ function DataSection() {
 
 /* ---------------- ۹) درباره فروش‌یار ---------------- */
 
+const DEV_NAME = "محمدامین محبتی";
+const DEV_EMAIL = "mohammadaminmohabbatii@gmail.com";
+
 function AboutSection() {
+  const copyEmail = async () => {
+    try {
+      await navigator.clipboard.writeText(DEV_EMAIL);
+      toast.success("ایمیل کپی شد");
+    } catch {
+      toast.error("کپی انجام نشد");
+    }
+  };
+
   const rows: { label: string; value: string; ltr?: boolean }[] = [
-    { label: "نسخه", value: toFa("1.1.0"), ltr: true },
+    { label: "نام نرم‌افزار", value: "فروش‌یار" },
+    { label: "نسخه", value: toFa(APP_VERSION) },
+    { label: "شماره Build", value: toFa(String(APP_BUILD)) },
+    { label: "تاریخ انتشار این نسخه", value: faDate(APP_RELEASE_TS) },
     { label: "زبان و چیدمان", value: "فارسی — راست‌به‌چپ" },
-    { label: "توسعه‌دهنده", value: "محمدامین محبتی" },
-    { label: "ایمیل", value: "mohammadaminmohabbatii@gmail.com", ltr: true },
-    { label: "شناسه بسته", value: "ir.mohabbati.froshyar.desktop", ltr: true },
+    { label: "طراح و توسعه‌دهنده", value: DEV_NAME },
+    { label: "ایمیل", value: DEV_EMAIL, ltr: true },
   ];
 
   return (
@@ -889,6 +914,21 @@ function AboutSection() {
           </div>
         ))}
       </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" className="gap-1.5" onClick={copyEmail}>
+          <Copy className="h-3.5 w-3.5" />
+          کپی ایمیل
+        </Button>
+        <Button variant="outline" size="sm" asChild>
+          <a href={`mailto:${DEV_EMAIL}`} className="gap-1.5">
+            <Mail className="h-3.5 w-3.5" />
+            ارتباط با توسعه‌دهنده
+          </a>
+        </Button>
+      </div>
+      <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+        نسخه برنامه از اطلاعات واقعی ساخت خوانده می‌شود و با هر انتشار خودکار به‌روز می‌شود.
+      </p>
     </SectionCard>
   );
 }

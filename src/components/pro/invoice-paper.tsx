@@ -16,7 +16,8 @@ import {
   paymentStateOf,
   remainingOf,
 } from "@/lib/pro/helpers";
-import { faDate, faNum, moneyToPersianWords } from "@/lib/persian";
+import { faDate, faNum, moneyToPersianWords, toFa } from "@/lib/persian";
+import { APP_VERSION } from "@/lib/version";
 import { cn } from "@/lib/utils";
 
 function showNumber(n: string): string {
@@ -112,7 +113,7 @@ export function InvoicePaper({ invoice }: { invoice: Invoice }) {
         <div className="shrink-0 text-left">
           <p className="text-sm font-extrabold text-gray-400">فروش‌یار</p>
           <p className="mt-0.5 text-[10px] text-gray-400">
-            نسخه {faNum(1)}.{faNum(1)}.{faNum(0)} — سامانه مدیریت فروش
+            نسخه {toFa(APP_VERSION)} — سامانه مدیریت فروش
           </p>
         </div>
       </div>

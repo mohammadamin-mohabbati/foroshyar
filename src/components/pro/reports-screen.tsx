@@ -2,7 +2,7 @@
 
 /* فروش‌یار — گزارش‌ها
    فروش / سود / مالیات / مانده مشتریان / مانده تأمین‌کنندگان / ارزش انبار / تغییرات قیمت
-   بازه زمانی شمسی با انتخاب سریع دوره — ناحیه گزارش با id="invoice-paper" برای چاپ */
+   بازه زمانی شمسی با انتخاب سریع دوره — ناحیه گزارش با id="report-area" برای چاپ */
 
 import { useMemo, useState } from "react";
 import {
@@ -33,7 +33,8 @@ import {
 } from "@/lib/pro/helpers";
 import type { DocTotals, StockStatus } from "@/lib/pro/helpers";
 import { jalaliMonthLength, jalaliToDate, toJalali } from "@/lib/pro/jalali";
-import { faDate, faNum } from "@/lib/persian";
+import { faDate, faDateLong, faNum, toFa } from "@/lib/persian";
+import { APP_VERSION } from "@/lib/version";
 import type { Invoice, Purchase, StockMovement } from "@/lib/pro/types";
 import { PageHeader, EmptyState, JalaliDatePicker, MiniBars } from "./ui";
 import { exportProExcel } from "@/lib/pro/excel";
@@ -566,6 +567,50 @@ export function ReportsScreen() {
     void exportProExcel();
   };
 
+  /* چاپ گزارش — همان جدول‌های روی صفحه به‌صورت برگه A4 با سربرگ و پانوشت
+     محتوا به نگه‌دارنده چاپ (fy-print-mount) منتقل می‌شود تا فقط برگه روی کاغذ بیاید */
+  const handlePrint = () => {
+    const src = document.getElementById("report-area");
+    let mount = document.getElementById("fy-print-mount");
+    if (!src) {
+      window.print();
+      return;
+    }
+    /* اگر تا حالا برگه‌ای چاپ نشده، نگه‌دارنده چاپ را می‌سازیم */
+    if (!mount) {
+      mount = document.createElement("div");
+      mount.id = "fy-print-mount";
+      document.body.appendChild(mount);
+    }
+    const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const p = useStore.getState().profile;
+    const shop = p.businessName.trim() || p.name.trim() || "فروش‌یار";
+    const head =
+      '<div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #000;padding-bottom:10px;margin-bottom:14px;">' +
+      '<div><div style="font-size:19px;font-weight:800;">' + esc(shop) + "</div>" +
+      '<div style="font-size:11px;margin-top:2px;">فروش‌یار — ' + esc(REPORT_TITLE[report]) + "</div></div>" +
+      '<div style="font-size:11px;text-align:left;line-height:1.7;">' + esc(periodLabel) + "<br/>" +
+      esc(faDateLong(Date.now())) + "</div></div>";
+    const foot =
+      '<div style="border-top:1px solid #999;margin-top:18px;padding-top:8px;font-size:10px;display:flex;justify-content:space-between;">' +
+      "<span>تهیه‌شده توسط فروش‌یار — نسخه " + toFa(APP_VERSION) + "</span>" +
+      "<span>سامانه مدیریت فروش و انبارداری</span></div>";
+    mount.innerHTML = "";
+    const sheet = document.createElement("div");
+    sheet.className = "fy-print-sheet fy-report-print";
+    sheet.setAttribute("dir", "rtl");
+    sheet.innerHTML = `${head}<div>${src.innerHTML}</div>${foot}`;
+    mount.appendChild(sheet);
+    /* بعد از چاپ، محتوای موقت پاک می‌شود تا با چاپ فاکتور تداخل نکند */
+    const cleanup = () => {
+      mount.innerHTML = "";
+      window.removeEventListener("afterprint", cleanup);
+    };
+    window.addEventListener("afterprint", cleanup);
+    setTimeout(cleanup, 6000);
+    window.print();
+  };
+
   const periodLabel = isPeriodReport
     ? `دوره: ${from !== null ? faDate(from) : "ابتدا"} تا ${to !== null ? faDate(to) : "امروز"}`
     : `وضعیت به تاریخ ${faDate(now.getTime())}`;
@@ -610,7 +655,7 @@ export function ReportsScreen() {
               className="w-[130px]"
               aria-label="تا تاریخ"
             />
-            <Button variant="outline" className="gap-2" onClick={() => window.print()} aria-label="چاپ گزارش">
+            <Button variant="outline" className="gap-2" onClick={handlePrint} aria-label="چاپ گزارش">
               <Printer className="h-4 w-4" />
               چاپ
             </Button>
@@ -632,8 +677,8 @@ export function ReportsScreen() {
         </TabsList>
       </Tabs>
 
-      {/* ناحیه چاپ — فقط این بخش در چاپ دیده می‌شود */}
-      <div id="invoice-paper" className="rounded-2xl border bg-card p-4 md:p-6">
+      {/* ناحیه گزارش — همین بخش در چاپ برگه می‌شود */}
+      <div id="report-area" className="rounded-2xl border bg-card p-4 md:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b pb-3">
           <h2 className="text-base font-extrabold">{REPORT_TITLE[report]}</h2>
           <span className="text-xs tabular-nums text-muted-foreground">{periodLabel}</span>

@@ -32,12 +32,21 @@ interface WorkAccountsState {
   addAccount: (name: string) => boolean;
   /** جابه‌جایی به حساب دیگر — داده‌های هر دو حساب محفوظ می‌ماند */
   switchAccount: (id: string) => boolean;
+  /** تغییر نام حساب — فقط نام عوض می‌شود؛ هیچ داده‌ای دست‌نخورده می‌ماند */
+  renameAccount: (id: string, name: string) => boolean;
+  /** حذف کامل یک حساب به‌همراه همه داده‌هایش — آخرین حساب قابل حذف نیست */
+  deleteAccount: (id: string) => boolean;
 }
 
 function uuid(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
     : `acc-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/** عکس داده‌های کامل حساب فعلی به‌صورت ProData — برای پشتیبان‌گیری سریع یک حساب */
+export function currentProData(): ProData {
+  return currentSnapshot();
 }
 
 /** عکس گرفتن از داده‌های کامل حساب فعلی */
@@ -121,6 +130,39 @@ export const useWorkAccounts = create<WorkAccountsState>()(
           activeId: id,
           snapshots: { ...st.snapshots, [st.activeId]: snap },
         }));
+        return true;
+      },
+
+      renameAccount: (id, name) => {
+        const s = get();
+        if (!s.accounts.some((a) => a.id === id)) return false;
+        const label = name.trim();
+        if (!label) return false;
+        /* فقط متادیتای نام به‌روز می‌شود — داده‌ها و تنظیمات حساب دست‌نخورده می‌مانند */
+        set((st) => ({
+          accounts: st.accounts.map((a) => (a.id === id ? { ...a, name: label } : a)),
+        }));
+        return true;
+      },
+
+      deleteAccount: (id) => {
+        const s = get();
+        if (!s.accounts.some((a) => a.id === id)) return false;
+        /* آخرین حساب قابل حذف نیست — حداقل یک حساب همیشه باید بماند */
+        if (s.accounts.length <= 1) return false;
+        const remaining = s.accounts.filter((a) => a.id !== id);
+        const snapshots = { ...s.snapshots };
+        delete snapshots[id];
+        if (id === s.activeId) {
+          /* حذف حساب فعال → داده‌هایش (که همین الان در استور اصلی است) دور
+             ریخته می‌شود و داده‌های اولین حساب باقی‌مانده بارگذاری می‌شود */
+          const next = remaining[0];
+          useStore.getState().loadAccount(snapshots[next.id] ?? emptyProData());
+          set({ accounts: remaining, activeId: next.id, snapshots });
+        } else {
+          /* حذف حساب غیرفعال — فقط عکس ذخیره‌شده‌اش پاک می‌شود */
+          set({ accounts: remaining, snapshots });
+        }
         return true;
       },
     }),

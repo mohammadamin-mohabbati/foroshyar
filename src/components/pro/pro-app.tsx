@@ -7,17 +7,20 @@ import {
   Award,
   BarChart3,
   Boxes,
+  Download,
   FileText,
   LayoutDashboard,
   Moon,
   Package,
   PanelRightClose,
   PanelRightOpen,
+  Pencil,
   Plus,
   RotateCcw,
   Settings,
   ShoppingCart,
   Sun,
+  Trash2,
   Truck,
   UserRound,
   Users,
@@ -26,9 +29,16 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useStore } from "@/lib/pro/store";
-import { useWorkAccounts, MAX_ACCOUNTS } from "@/lib/pro/user-accounts";
+import {
+  useWorkAccounts,
+  MAX_ACCOUNTS,
+  currentProData,
+  type WorkAccountMeta,
+} from "@/lib/pro/user-accounts";
+import { downloadProDataBackup } from "@/lib/pro/backup";
 import { SCREEN_LABEL, THEMES, type ScreenId } from "@/lib/pro/types";
-import { faDateLong, faNum } from "@/lib/persian";
+import { faDateLong, faNum, toFa } from "@/lib/persian";
+import { APP_VERSION } from "@/lib/version";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -58,6 +68,14 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { Toaster } from "sonner";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { ConfirmDialog } from "./ui";
 
 import { DashboardScreen } from "./dashboard-screen";
 import { InvoicesScreen } from "./invoices-screen";
@@ -197,8 +215,21 @@ function AccountMenu() {
   const activeId = useWorkAccounts((s) => s.activeId);
   const switchAccount = useWorkAccounts((s) => s.switchAccount);
   const addAccount = useWorkAccounts((s) => s.addAccount);
+  const renameAccount = useWorkAccounts((s) => s.renameAccount);
+  const deleteAccount = useWorkAccounts((s) => s.deleteAccount);
+  const snapshots = useWorkAccounts((s) => s.snapshots);
+  /* آمار داده‌ها برای نمایش در پنجره حذف — حساب فعال از استور اصلی */
+  const activeProducts = useStore((s) => s.products.length);
+  const activeInvoices = useStore((s) => s.invoices.length);
   const [addOpen, setAddOpen] = useState(false);
   const [newName, setNewName] = useState("");
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameId, setRenameId] = useState("");
+  const [renameName, setRenameName] = useState("");
+  const [delOpen, setDelOpen] = useState(false);
+  const [delTarget, setDelTarget] = useState<WorkAccountMeta | null>(null);
+  const [delStep, setDelStep] = useState(false);
+  const [delFinal, setDelFinal] = useState(false);
 
   const active = accounts.find((a) => a.id === activeId);
   const others = accounts.filter((a) => a.id !== activeId);
@@ -209,6 +240,54 @@ function AccountMenu() {
       toast.success(`حساب «${newName.trim() || "جدید"}» ساخته شد — این حساب خالی است`);
       setAddOpen(false);
       setNewName("");
+    }
+  };
+
+  const openRename = (id?: string) => {
+    const target = id ?? activeId;
+    const acc = accounts.find((a) => a.id === target);
+    setRenameId(target);
+    setRenameName(acc?.name ?? "");
+    setRenameOpen(true);
+  };
+
+  const submitRename = () => {
+    const label = renameName.trim();
+    if (!label) return;
+    if (renameAccount(renameId, label)) {
+      toast.success(`نام حساب به «${label}» تغییر کرد — هیچ داده‌ای تغییر نکرده است`);
+      setRenameOpen(false);
+    }
+  };
+
+  const countsOf = (id: string) => {
+    if (id === activeId) return { products: activeProducts, invoices: activeInvoices };
+    const snap = snapshots[id];
+    return { products: snap?.products.length ?? 0, invoices: snap?.invoices.length ?? 0 };
+  };
+
+  const backupTargetAccount = () => {
+    if (!delTarget) return;
+    const data = delTarget.id === activeId ? currentProData() : snapshots[delTarget.id];
+    if (!data) {
+      toast.error("داده‌های این حساب پیدا نشد");
+      return;
+    }
+    const suffix = delTarget.name.replace(/[\\/:*?"<>|\s]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "hesab";
+    downloadProDataBackup(data, suffix);
+  };
+
+  const performDelete = () => {
+    if (!delTarget) return;
+    const name = delTarget.name;
+    if (deleteAccount(delTarget.id)) {
+      toast.success(`حساب «${name}» و همه داده‌هایش حذف شد`);
+      setDelOpen(false);
+      setDelTarget(null);
+      setDelStep(false);
+      setDelFinal(false);
+    } else {
+      toast.error("آخرین حساب قابل حذف نیست — حداقل یک حساب باید بماند");
     }
   };
 
@@ -249,7 +328,23 @@ function AccountMenu() {
             </DropdownMenuItem>
           ))}
           <DropdownMenuSeparator />
-          {/* افزودن حساب — همیشه آخرین گزینه */}
+          {/* مدیریت حساب‌ها — تغییر نام، حذف و افزودن */}
+          <DropdownMenuItem onClick={() => openRename()}>
+            <Pencil className="h-4 w-4" />
+            تغییر نام حساب
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={accounts.length <= 1}
+            onClick={() => {
+              setDelTarget(null);
+              setDelStep(false);
+              setDelFinal(false);
+              setDelOpen(true);
+            }}
+          >
+            <Trash2 className="h-4 w-4" />
+            حذف حساب…
+          </DropdownMenuItem>
           <DropdownMenuItem disabled={full} onClick={() => setAddOpen(true)}>
             <Plus className="h-4 w-4" />
             افزودن حساب
@@ -295,6 +390,172 @@ function AccountMenu() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* تغییر نام حساب — فقط نام عوض می‌شود */}
+      <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
+        <DialogContent className="sm:max-w-sm" dir="rtl">
+          <DialogHeader className="text-right">
+            <DialogTitle>تغییر نام حساب</DialogTitle>
+            <DialogDescription>
+              فقط نام حساب تغییر می‌کند؛ هیچ کالا، فاکتور یا تنظیماتی جابه‌جا یا حذف نمی‌شود.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs">انتخاب حساب</Label>
+              <Select
+                value={renameId}
+                onValueChange={(v) => {
+                  setRenameId(v);
+                  setRenameName(accounts.find((a) => a.id === v)?.name ?? "");
+                }}
+              >
+                <SelectTrigger className="h-9 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {accounts.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.name}
+                      {a.id === activeId ? " (فعلی)" : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="acc-rename" className="text-xs">نام جدید</Label>
+              <Input
+                id="acc-rename"
+                value={renameName}
+                onChange={(e) => setRenameName(e.target.value)}
+                className="h-9 text-xs"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setRenameOpen(false)}>انصراف</Button>
+            <Button onClick={submitRename} disabled={!renameName.trim()}>ذخیره نام</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* حذف حساب — گام ۱: انتخاب حساب */}
+      <Dialog open={delOpen} onOpenChange={setDelOpen}>
+        <DialogContent className="sm:max-w-md" dir="rtl">
+          <DialogHeader className="text-right">
+            <DialogTitle>حذف حساب کاری</DialogTitle>
+            <DialogDescription>
+              حذف حساب، همه کالاها، مشتریان، فاکتورها، انبار و صندوق آن را برای همیشه پاک می‌کند. آخرین حساب قابل حذف نیست.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            {accounts.map((a) => {
+              const c = countsOf(a.id);
+              return (
+                <div key={a.id} className="flex items-center justify-between gap-2 rounded-xl border p-2.5">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-extrabold">
+                      {a.name}
+                      {a.id === activeId && <span className="mr-1.5 text-[10px] font-bold text-brand">(فعلی)</span>}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {faNum(c.products)} کالا — {faNum(c.invoices)} فاکتور
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8"
+                      aria-label={`تغییر نام ${a.name}`}
+                      title="تغییر نام"
+                      onClick={() => openRename(a.id)}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      disabled={accounts.length <= 1}
+                      className="h-8 w-8 text-danger-text disabled:text-muted-foreground"
+                      aria-label={`حذف ${a.name}`}
+                      title="حذف"
+                      onClick={() => {
+                        setDelTarget(a);
+                        setDelStep(true);
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+            {accounts.length <= 1 && (
+              <p className="text-[11px] text-muted-foreground">
+                حداقل یک حساب باید بماند — آخرین حساب قابل حذف نیست.
+              </p>
+            )}
+          </div>
+          <div className="flex justify-end">
+            <Button variant="outline" onClick={() => setDelOpen(false)}>بستن</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* حذف حساب — گام ۲: هشدار و پیشنهاد پشتیبان */}
+      <Dialog open={delStep && delTarget !== null} onOpenChange={(o) => setDelStep(o)}>
+        <DialogContent className="sm:max-w-md" dir="rtl">
+          <DialogHeader className="text-right">
+            <DialogTitle className="text-danger-text">حذف حساب «{delTarget?.name ?? ""}»</DialogTitle>
+            <DialogDescription>
+              همه داده‌های این حساب برای همیشه از بین می‌رود و قابل بازگشت نیست.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="rounded-xl bg-warning-soft p-3 text-xs font-bold leading-relaxed text-warning">
+            پیشنهاد: قبل از حذف، یک نسخه پشتیبان از این حساب دانلود کنید تا در صورت نیاز قابل بازیابی باشد.
+          </div>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setDelStep(false);
+                setDelTarget(null);
+              }}
+            >
+              انصراف
+            </Button>
+            <Button variant="outline" className="gap-1.5" onClick={backupTargetAccount}>
+              <Download className="h-4 w-4" />
+              دانلود پشتیبان
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                setDelStep(false);
+                setDelFinal(true);
+              }}
+            >
+              حذف می‌کنم…
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* حذف حساب — گام ۳: تأیید نهایی */}
+      <ConfirmDialog
+        open={delFinal}
+        onOpenChange={(o) => {
+          setDelFinal(o);
+          if (!o && !delStep) setDelTarget(null);
+        }}
+        title="تأیید نهایی حذف"
+        message={`حذف حساب «${delTarget?.name ?? ""}» برای همیشه انجام شود؟ همه اطلاعات آن از بین می‌رود و این عملیات قابل بازگشت نیست.`}
+        confirmLabel="حذف همیشگی"
+        danger
+        onConfirm={performDelete}
+      />
     </>
   );
 }
@@ -473,7 +734,7 @@ export function ProApp() {
           </div>
           {!collapsed && (
             <p className="mt-2 px-1 text-[10px] text-muted-foreground">
-              نسخه {faNum(1)}.{faNum(1)}.{faNum(0)}
+              نسخه {toFa(APP_VERSION)}
             </p>
           )}
         </div>

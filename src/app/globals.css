@@ -559,4 +559,19 @@
   #fy-print-mount .fy-print-sheet img {
     max-width: 100% !important;
   }
+  /* برگه چاپی گزارش‌ها — تک‌رنگ، خوانا و هم‌عرض کاغذ */
+  #fy-print-mount .fy-report-print,
+  #fy-print-mount .fy-report-print * {
+    background: transparent !important;
+    color: #000000 !important;
+    border-color: #999999 !important;
+    box-shadow: none !important;
+  }
+  #fy-print-mount .fy-report-print table {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+  #fy-print-mount .fy-report-print svg {
+    max-width: 100% !important;
+  }
 }
