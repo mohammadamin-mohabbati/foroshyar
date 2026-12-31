@@ -1,7 +1,7 @@
 "use client";
 
 /* فروش‌یار — خروجی اکسل حرفه‌ای چندشیتی
-   RTL، فونت Vazirmatn، تم سبز، سطر منجمد، مبالغ عدد خام با قالب #,##0 */
+   RTL، فونت Vazirmatn، تم سبز، سطر منجمد، همه سلول‌ها با فرمت متن (Text) */
 
 import { useStore } from "./store";
 import {
@@ -145,8 +145,11 @@ function addTotalRow(ws: import("exceljs").Worksheet, rowIdx: number, colCount: 
   }
   row.getCell(labelCol).value = "جمع کل";
   values.forEach((v, i) => {
-    if (v !== null) row.getCell(i + 1).value = v;
-    if (v !== null) row.getCell(i + 1).numFmt = "@";
+    if (v !== null) {
+      const cell = row.getCell(i + 1);
+      cell.value = faNum(Math.round(v));
+      cell.numFmt = "@";
+    }
   });
 }
 
@@ -278,8 +281,7 @@ export async function exportProExcel(): Promise<void> {
       ];
       values.forEach((v, ci) => {
         const cell = ws.getRow(r).getCell(ci + 1);
-        cell.value = v;
-        if (cols[ci].num) cell.numFmt = "#,##0";
+        cell.value = typeof v === "number" ? faNum(v) : v;
         if (cols[ci].header === "مانده" && typeof v === "number" && v > 0) {
           cell.font = { name: "Vazirmatn", size: 10, bold: true, color: { argb: "FFB91C1C" } };
         }
@@ -328,8 +330,7 @@ export async function exportProExcel(): Promise<void> {
       ];
       values.forEach((v, ci) => {
         const cell = ws.getRow(r).getCell(ci + 1);
-        cell.value = v;
-        if (cols[ci].num) cell.numFmt = "#,##0";
+        cell.value = typeof v === "number" ? faNum(v) : v;
       });
       styleBodyRow(ws, r, cols.length, i % 2 === 1);
     });
@@ -372,8 +373,7 @@ export async function exportProExcel(): Promise<void> {
       ];
       values.forEach((v, ci) => {
         const cell = ws.getRow(r).getCell(ci + 1);
-        cell.value = v;
-        if (cols[ci].num) cell.numFmt = "#,##0";
+        cell.value = typeof v === "number" ? faNum(v) : v;
       });
       styleBodyRow(ws, r, cols.length, i % 2 === 1);
       const levelCell = ws.getRow(r).getCell(cols.length);
@@ -416,8 +416,7 @@ export async function exportProExcel(): Promise<void> {
       ];
       values.forEach((v, ci) => {
         const cell = ws.getRow(r).getCell(ci + 1);
-        cell.value = v;
-        if (cols[ci].num) cell.numFmt = "#,##0";
+        cell.value = typeof v === "number" ? faNum(v) : v;
       });
       styleBodyRow(ws, r, cols.length, i % 2 === 1);
     });
@@ -461,8 +460,7 @@ export async function exportProExcel(): Promise<void> {
       ];
       values.forEach((v, ci) => {
         const cell = ws.getRow(r).getCell(ci + 1);
-        cell.value = v;
-        if (cols[ci].num) cell.numFmt = "#,##0";
+        cell.value = typeof v === "number" ? faNum(v) : v;
       });
       styleBodyRow(ws, r, cols.length, i % 2 === 1);
       if (info.status === "low" || info.status === "out") {
@@ -504,8 +502,7 @@ export async function exportProExcel(): Promise<void> {
       ];
       values.forEach((v, ci) => {
         const cell = ws.getRow(r).getCell(ci + 1);
-        cell.value = v;
-        if (cols[ci].num) cell.numFmt = "#,##0";
+        cell.value = typeof v === "number" ? faNum(v) : v;
       });
       styleBodyRow(ws, r, cols.length, i % 2 === 1);
       const tone = MOVEMENT_TONE[m.type];
@@ -542,8 +539,7 @@ export async function exportProExcel(): Promise<void> {
       ];
       values.forEach((v, ci) => {
         const cell = ws.getRow(r).getCell(ci + 1);
-        cell.value = v;
-        if (cols[ci].num) cell.numFmt = "#,##0";
+        cell.value = typeof v === "number" ? faNum(v) : v;
       });
       styleBodyRow(ws, r, cols.length, i % 2 === 1);
       ws.getRow(r).getCell(7).font = {
@@ -586,8 +582,7 @@ export async function exportProExcel(): Promise<void> {
       ];
       values.forEach((v, ci) => {
         const cell = ws.getRow(r).getCell(ci + 1);
-        cell.value = v;
-        if (cols[ci].num) cell.numFmt = "#,##0";
+        cell.value = typeof v === "number" ? faNum(v) : v;
       });
       styleBodyRow(ws, r, cols.length, i % 2 === 1);
     });
@@ -624,7 +619,7 @@ export async function exportProExcel(): Promise<void> {
       ];
       values.forEach((v, ci) => {
         const cell = ws.getRow(r).getCell(ci + 1);
-        cell.value = v;
+        cell.value = typeof v === "number" ? faNum(v) : v;
         cell.numFmt = "@";
       });
       styleBodyRow(ws, r, cols.length, i % 2 === 1);

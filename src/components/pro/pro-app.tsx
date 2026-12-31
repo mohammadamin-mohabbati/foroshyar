@@ -22,6 +22,7 @@ import {
   RotateCcw,
   ScanBarcode,
   Settings,
+  ShieldUser,
   ShoppingCart,
   Sun,
   Trash2,
@@ -96,6 +97,7 @@ import { SettingsScreen } from "./settings-screen";
 import { OnboardingDialog } from "./onboarding";
 import { PosScreen } from "./pos-screen";
 import { ChecksScreen } from "./checks-screen";
+import { UsersScreen } from "./users-screen";
 import { AboutScreen } from "./about-screen";
 import { moduleEnabled, type ModuleId } from "@/lib/pro/types";
 import { downloadProBackup } from "@/lib/pro/backup";
@@ -148,6 +150,7 @@ const NAV: { key: NavSectionKey; section: string; items: NavItem[] }[] = [
     key: "system",
     section: "سیستم",
     items: [
+      { id: "users", label: SCREEN_LABEL.users, icon: ShieldUser, mod: "users" },
       { id: "about", label: SCREEN_LABEL.about, icon: Info },
       { id: "settings", label: SCREEN_LABEL.settings, icon: Settings },
     ],
@@ -782,6 +785,8 @@ export function ProApp() {
         return <ChecksScreen />;
       case "reports":
         return <ReportsScreen />;
+      case "users":
+        return <UsersScreen />;
       case "about":
         return <AboutScreen />;
       case "settings":

@@ -660,17 +660,8 @@ function AppearanceSection() {
   const updateProfile = useStore((s) => s.updateProfile);
 
   return (
-    <SectionCard title="ظاهر و زبان" icon={Palette}>
+    <SectionCard title="ظاهر و تقویم" icon={Palette}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="grid gap-1.5">
-          <Label className="text-xs">زبان و چیدمان رابط کاربری</Label>
-          <div className="flex h-10 items-center rounded-md border bg-muted/40 px-3 text-sm font-bold">
-            فارسی — راست‌به‌چپ
-          </div>
-          <p className="text-[11px] text-muted-foreground">
-            کل فروش‌یار همیشه راست‌به‌چپ و از سمت راست چیده می‌شود.
-          </p>
-        </div>
         <div className="grid gap-1.5">
           <Label className="text-xs">تقویم نمایش تاریخ‌ها</Label>
           <Select

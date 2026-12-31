@@ -25,6 +25,7 @@ export type ScreenId =
   | "accounting"
   | "checks"
   | "reports"
+  | "users"
   | "about"
   | "settings";
 
@@ -43,6 +44,7 @@ export const SCREEN_LABEL: Record<ScreenId, string> = {
   accounting: "حسابداری و صندوق",
   checks: "چک‌ها و اقساط",
   reports: "گزارش‌ها",
+  users: "کاربران و دسترسی‌ها",
   about: "درباره‌ما",
   settings: "تنظیمات",
 };
@@ -647,6 +649,7 @@ export type ModuleId =
   | "checks"
   | "reports"
   | "club"
+  | "users"
   | "backup";
 
 export interface ModuleInfo {
@@ -671,6 +674,7 @@ export const MODULES: ModuleInfo[] = [
   { id: "checks", label: "چک و اقساط", desc: "چک دریافتی/پرداختی و برنامه اقساط فروش", version: "1.3.0", deps: ["accounting"] },
   { id: "reports", label: "گزارش‌های پیشرفته", desc: "فروش، سود، گردش و عملکرد", version: "1.3.0", deps: ["invoices"] },
   { id: "club", label: "باشگاه مشتریان", desc: "امتیاز خرید، سطح‌بندی و تخفیف امتیازی", version: "1.3.0", deps: ["customers"] },
+  { id: "users", label: "کاربران و دسترسی‌ها", desc: "نقش‌ها، مجوزها و گزارش فعالیت کاربران", version: "1.3.0", deps: [] },
   { id: "backup", label: "پشتیبان‌گیری", desc: "پشتیبان کامل، بازیابی و پشتیبان خودکار دوره‌ای", version: "1.3.0", deps: [], core: true },
 ];
 
