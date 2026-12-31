@@ -26,9 +26,6 @@ try {
     app.setPath("userData", dataDir);
     app.setPath("cache", path.join(dataDir, "Cache"));
     app.setPath("logs", path.join(dataDir, "Logs"));
-    if (fs.existsSync(marker) && marker !== path.join(base, "PORTABLE")) {
-      /* مارکر داخل پوشه برنامه است ولی داده در ریشه قابل حمل نگه داشته می‌شود */
-    }
   }
 } catch {
   /* هر خطایی → ذخیره‌سازی عادی در %APPDATA% */
