@@ -25,7 +25,6 @@ export type ScreenId =
   | "accounting"
   | "checks"
   | "reports"
-  | "users"
   | "about"
   | "settings";
 
@@ -44,7 +43,6 @@ export const SCREEN_LABEL: Record<ScreenId, string> = {
   accounting: "حسابداری و صندوق",
   checks: "چک‌ها و اقساط",
   reports: "گزارش‌ها",
-  users: "کاربران و دسترسی‌ها",
   about: "درباره‌ما",
   settings: "تنظیمات",
 };
@@ -83,6 +81,11 @@ export interface Profile {
   loyaltyPointValue: number;
   /* یادآور پشتیبان‌گیری دوره‌ای (روز) — صفر = خاموش */
   autoBackupDays: number;
+  /* پشتیبان‌گیری خودکار — بازه و مقصد */
+  autoBackupMode: "off" | "minutes" | "hourly" | "daily" | "weekly" | "monthly";
+  autoBackupMinutes: number; // برای حالت «دقیقه‌ای»
+  autoBackupDir: string; // پوشه مقصد در هارد — نسخه ویندوز
+  lastAutoBackupAt: number | null;
   /* وضعیت ماژول‌ها */
   modules: Record<ModuleId, boolean>;
 }
@@ -118,6 +121,10 @@ export const defaultProfile: Profile = {
   calendar: "persian",
   loyaltyPointValue: 1000,
   autoBackupDays: 3,
+  autoBackupMode: "off",
+  autoBackupMinutes: 30,
+  autoBackupDir: "",
+  lastAutoBackupAt: null,
   /* توجه: خالی — کلید غایب یعنی فعال (moduleEnabled)؛ ساخت کامل در defaultModules
      برای جلوگیری از TDZ در ارزیابی ماژول انجام نمی‌شود */
   modules: {} as Record<ModuleId, boolean>,
@@ -640,7 +647,6 @@ export type ModuleId =
   | "checks"
   | "reports"
   | "club"
-  | "users"
   | "backup";
 
 export interface ModuleInfo {
@@ -665,8 +671,7 @@ export const MODULES: ModuleInfo[] = [
   { id: "checks", label: "چک و اقساط", desc: "چک دریافتی/پرداختی و برنامه اقساط فروش", version: "1.3.0", deps: ["accounting"] },
   { id: "reports", label: "گزارش‌های پیشرفته", desc: "فروش، سود، گردش و عملکرد", version: "1.3.0", deps: ["invoices"] },
   { id: "club", label: "باشگاه مشتریان", desc: "امتیاز خرید، سطح‌بندی و تخفیف امتیازی", version: "1.3.0", deps: ["customers"] },
-  { id: "users", label: "کاربران و دسترسی‌ها", desc: "نقش‌ها، مجوزها و گزارش فعالیت", version: "1.3.0", deps: [] },
-  { id: "backup", label: "پشتیبان‌گیری", desc: "پشتیبان کامل، بازیابی و یادآور دوره‌ای", version: "1.3.0", deps: [], core: true },
+  { id: "backup", label: "پشتیبان‌گیری", desc: "پشتیبان کامل، بازیابی و پشتیبان خودکار دوره‌ای", version: "1.3.0", deps: [], core: true },
 ];
 
 /** وضعیت پیش‌فرض ماژول‌ها — همه فعال */

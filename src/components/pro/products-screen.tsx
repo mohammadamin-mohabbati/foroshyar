@@ -681,19 +681,21 @@ function ProductFormDialog({
           <Field label="تصویر کالا" className="md:col-span-2">
             <div className="flex items-center gap-3">
               {image ? (
-                <div className="relative">
-                  <img src={image} alt="تصویر کالا" className="h-16 w-16 rounded-xl object-cover" />
-                  <button
+                <>
+                  <img src={image} alt="تصویر کالا" className="h-16 w-16 shrink-0 rounded-xl border object-cover" />
+                  <Button
                     type="button"
-                    aria-label="حذف تصویر"
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5 text-danger-text"
                     onClick={() => setImage("")}
-                    className="absolute -left-2 -top-2 rounded-full bg-destructive p-1 text-white shadow"
                   >
-                    <X className="h-3 w-3" />
-                  </button>
-                </div>
+                    <X className="h-4 w-4" />
+                    حذف تصویر
+                  </Button>
+                </>
               ) : (
-                <span className="flex h-16 w-16 items-center justify-center rounded-xl border border-dashed bg-muted">
+                <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-dashed bg-muted">
                   <Package className="h-5 w-5 text-muted-foreground" />
                 </span>
               )}

@@ -117,6 +117,8 @@ function styleBodyRow(ws: import("exceljs").Worksheet, rowIdx: number, colCount:
     const cell = row.getCell(i);
     cell.font = { name: "Vazirmatn", size: 10 };
     cell.alignment = { horizontal: "center", vertical: "middle" };
+    /* فرمت همه سلول‌ها متن است — جلوگیری از تبدیل خودکار اکسل (تاریخ/کد/شماره) */
+    cell.numFmt = "@";
     cell.border = {
       top: { style: "hair", color: { argb: "FFE3EAE7" } },
       bottom: { style: "hair", color: { argb: "FFE3EAE7" } },
@@ -144,7 +146,7 @@ function addTotalRow(ws: import("exceljs").Worksheet, rowIdx: number, colCount: 
   row.getCell(labelCol).value = "جمع کل";
   values.forEach((v, i) => {
     if (v !== null) row.getCell(i + 1).value = v;
-    if (v !== null) row.getCell(i + 1).numFmt = "#,##0";
+    if (v !== null) row.getCell(i + 1).numFmt = "@";
   });
 }
 
@@ -600,9 +602,9 @@ export async function exportProExcel(): Promise<void> {
       { header: "ردیف", width: 6 },
       { header: "کالا", width: 24 },
       { header: "نوع قیمت", width: 10 },
-      { header: "قیمت قبلی", width: 14, num: true },
-      { header: "قیمت جدید", width: 14, num: true },
-      { header: "درصد تغییر", width: 11, num: true },
+      { header: "قیمت قبلی", width: 14 },
+      { header: "قیمت جدید", width: 14 },
+      { header: "تغییر (٪)", width: 11 },
       { header: "تاریخ", width: 12 },
     ];
     const hr = styleSheetHeader(ws, "تاریخچه تغییرات قیمت — ۱۰۰۰ مورد اخیر", cols, [
@@ -612,22 +614,23 @@ export async function exportProExcel(): Promise<void> {
     list.forEach((c, i) => {
       const r = hr + 1 + i;
       const percent = c.oldPrice > 0 ? Math.round(((c.newPrice - c.oldPrice) / c.oldPrice) * 100) : 0;
+      /* نمایش راست‌به‌چپ: عدد سمت راست، علامت + و − سمت چپ؛ سبز = افزایش، قرمز = کاهش */
+      const pctText =
+        percent > 0 ? `+${faNum(Math.abs(percent))}` : percent < 0 ? `-${faNum(Math.abs(percent))}` : faNum(0);
+      const pctColor = percent > 0 ? "FF15803D" : percent < 0 ? "FFDC2626" : "FF5A6B66";
       const values: (string | number)[] = [
         faNum(i + 1), c.productName, c.kind === "sale" ? "فروش" : "خرید",
-        c.oldPrice, c.newPrice, percent, faDate(c.createdAt),
+        c.oldPrice, c.newPrice, pctText, faDate(c.createdAt),
       ];
       values.forEach((v, ci) => {
         const cell = ws.getRow(r).getCell(ci + 1);
         cell.value = v;
-        if (cols[ci].num) cell.numFmt = "#,##0";
+        cell.numFmt = "@";
       });
       styleBodyRow(ws, r, cols.length, i % 2 === 1);
-      if (percent !== 0) {
-        ws.getRow(r).getCell(6).font = {
-          name: "Vazirmatn", size: 10, bold: true,
-          color: { argb: percent > 0 ? "FFB45309" : "FF0F8A6B" },
-        };
-      }
+      const pctCell = ws.getRow(r).getCell(6);
+      pctCell.font = { name: "Vazirmatn", size: 10, bold: true, color: { argb: pctColor } };
+      pctCell.alignment = { horizontal: "right", vertical: "middle", readingOrder: "ltr" };
     });
     footer(ws, cols.length);
   }

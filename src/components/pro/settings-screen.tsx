@@ -8,19 +8,16 @@ import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, Dispatch, SetStateAction } from "react";
 import {
   CloudUpload,
-  Copy,
   CreditCard,
   Database,
   Download,
   FileSpreadsheet,
   ImageUp,
-  Info,
-  Languages,
-  Mail,
   Moon,
   Palette,
   Puzzle,
   Receipt,
+  FolderOpen,
   Settings,
   Smartphone,
   Sparkles,
@@ -32,12 +29,11 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useStore, type ProData } from "@/lib/pro/store";
-import { MODULES, THEMES, defaultModules, moduleEnabled, type Currency, type ModuleId } from "@/lib/pro/types";
+import { MODULES, THEMES, defaultModules, moduleEnabled, type Currency, type ModuleId, type Profile } from "@/lib/pro/types";
 import { downloadProBackup, downloadProDataBackup, readBackupFile } from "@/lib/pro/backup";
 import { currentProData } from "@/lib/pro/user-accounts";
 import { exportProExcel } from "@/lib/pro/excel";
-import { faNum, faDate, faDateLong, faTime, toFa } from "@/lib/persian";
-import { APP_VERSION, APP_BUILD, APP_RELEASE_TS } from "@/lib/version";
+import { faNum, faDateLong, faTime, toFa } from "@/lib/persian";
 import { digitsOnly, formatCardNumber } from "@/lib/format";
 import { fileToDataUrl } from "@/lib/image";
 import { PageHeader, SectionCard, ConfirmDialog, QtyInput, MoneyInput } from "@/components/pro/ui";
@@ -89,7 +85,6 @@ export function SettingsScreen() {
         <BackupSection />
         <ExcelSection />
         <DataSection />
-        <AboutSection />
       </div>
     </div>
   );
@@ -661,34 +656,19 @@ function AppearanceSection() {
   const dark = useStore((s) => s.profile.dark);
   const setTheme = useStore((s) => s.setTheme);
   const setDark = useStore((s) => s.setDark);
-  const lang = useStore((s) => s.profile.lang);
   const calendar = useStore((s) => s.profile.calendar);
   const updateProfile = useStore((s) => s.updateProfile);
-  const logActivity = useStore((s) => s.logActivity);
 
   return (
     <SectionCard title="ظاهر و زبان" icon={Palette}>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="grid gap-1.5">
-          <Label className="text-xs">زبان رابط کاربری</Label>
-          <Select
-            value={lang}
-            onValueChange={(v) => {
-              const next = v === "en" ? "en" : "fa";
-              updateProfile({ lang: next });
-              logActivity("تغییر زبان رابط", next === "fa" ? "فارسی" : "English");
-            }}
-          >
-            <SelectTrigger className="h-10" aria-label="زبان رابط کاربری">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="fa">فارسی — راست‌به‌چپ</SelectItem>
-              <SelectItem value="en">English — left-to-right</SelectItem>
-            </SelectContent>
-          </Select>
+          <Label className="text-xs">زبان و چیدمان رابط کاربری</Label>
+          <div className="flex h-10 items-center rounded-md border bg-muted/40 px-3 text-sm font-bold">
+            فارسی — راست‌به‌چپ
+          </div>
           <p className="text-[11px] text-muted-foreground">
-            با تغییر زبان، چیدمان بین راست‌به‌چپ و چپ‌به‌راست جابه‌جا می‌شود.
+            کل فروش‌یار همیشه راست‌به‌چپ و از سمت راست چیده می‌شود.
           </p>
         </div>
         <div className="grid gap-1.5">
@@ -762,11 +742,44 @@ function AppearanceSection() {
 function BackupSection() {
   const lastBackupAt = useStore((s) => s.profile.lastBackupAt);
   const restoreAll = useStore((s) => s.restoreAll);
-  const autoBackupDays = useStore((s) => s.profile.autoBackupDays);
+  const autoBackupMode = useStore((s) => s.profile.autoBackupMode);
+  const autoBackupMinutes = useStore((s) => s.profile.autoBackupMinutes);
+  const autoBackupDir = useStore((s) => s.profile.autoBackupDir);
+  const lastAutoBackupAt = useStore((s) => s.profile.lastAutoBackupAt);
   const updateProfile = useStore((s) => s.updateProfile);
+  const isDesktop = typeof window !== "undefined" && !!window.foroshyar?.desktop;
+  const [choosingDir, setChoosingDir] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<PendingRestore | null>(null);
   const [confirmRestore, setConfirmRestore] = useState(false);
+
+  /* ترکیب mode+minutes به یک مقدار سلکت برای نمایش */
+  const modeValue =
+    autoBackupMode === "minutes" ? `m${autoBackupMinutes}` : autoBackupMode;
+
+  const applyModeValue = (v: string) => {
+    if (v === "off") {
+      updateProfile({ autoBackupMode: "off" });
+      return;
+    }
+    if (v.startsWith("m")) {
+      updateProfile({ autoBackupMode: "minutes", autoBackupMinutes: parseInt(v.slice(1), 10) || 30 });
+      return;
+    }
+    updateProfile({ autoBackupMode: v as Profile["autoBackupMode"] });
+  };
+
+  const pickBackupDir = async () => {
+    const bridge = window.foroshyar;
+    if (!bridge?.chooseBackupDir) return;
+    setChoosingDir(true);
+    try {
+      const dir = await bridge.chooseBackupDir();
+      if (dir) updateProfile({ autoBackupDir: dir });
+    } finally {
+      setChoosingDir(false);
+    }
+  };
 
   const handleFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -816,29 +829,65 @@ function BackupSection() {
   return (
     <SectionCard title="پشتیبان‌گیری و بازیابی" icon={Database}>
       <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
-          <div className="min-w-0">
-            <p className="text-sm font-bold">یادآور پشتیبان‌گیری دوره‌ای</p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
-              اگر به اندازه این بازه پشتیبان نگیرید، بالای برنامه یادآور زرد نمایش داده می‌شود.
-            </p>
+        {/* پشتیبان‌گیری خودکار */}
+        <div className="rounded-xl border p-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-bold">پشتیبان‌گیری خودکار</p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
+                برنامه به‌صورت خودکار در بازه انتخاب‌شده یک نسخه پشتیبان کامل می‌سازد؛ در ویندوز در پوشه
+                دلخواه شما ذخیره می‌شود و در مرورگر به‌صورت خودکار دانلود می‌شود.
+              </p>
+            </div>
+            <Select value={modeValue} onValueChange={applyModeValue}>
+              <SelectTrigger className="h-9 w-44" aria-label="بازه پشتیبان‌گیری خودکار">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="off">خاموش</SelectItem>
+                <SelectItem value="m15">هر ۱۵ دقیقه</SelectItem>
+                <SelectItem value="m30">هر ۳۰ دقیقه</SelectItem>
+                <SelectItem value="m60">هر ساعت (۶۰ دقیقه)</SelectItem>
+                <SelectItem value="m120">هر ۲ ساعت</SelectItem>
+                <SelectItem value="m360">هر ۶ ساعت</SelectItem>
+                <SelectItem value="daily">روزی</SelectItem>
+                <SelectItem value="weekly">هفتگی</SelectItem>
+                <SelectItem value="monthly">ماهی</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
-          <Select
-            value={String(autoBackupDays)}
-            onValueChange={(v) => updateProfile({ autoBackupDays: parseInt(v, 10) || 0 })}
-          >
-            <SelectTrigger className="h-9 w-44" aria-label="بازه یادآور پشتیبان‌گیری">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="0">خاموش</SelectItem>
-              <SelectItem value="1">هر روز</SelectItem>
-              <SelectItem value="3">هر ۳ روز</SelectItem>
-              <SelectItem value="7">هر هفته</SelectItem>
-              <SelectItem value="30">هر ماه</SelectItem>
-            </SelectContent>
-          </Select>
+          {autoBackupMode !== "off" && (
+            <div className="mt-3 space-y-2 border-t pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold">پوشه مقصد (هارد)</p>
+                  <p
+                    className="mt-0.5 max-w-md truncate font-mono text-[11px] text-muted-foreground"
+                    dir="ltr"
+                    title={autoBackupDir || undefined}
+                  >
+                    {autoBackupDir || (isDesktop ? "پوشه‌ای انتخاب نشده — به‌جای آن دانلود می‌شود" : "مرورگر: دانلود خودکار")}
+                  </p>
+                </div>
+                {isDesktop && (
+                  <Button variant="outline" size="sm" className="h-8 text-xs" disabled={choosingDir} onClick={pickBackupDir}>
+                    <FolderOpen className="ml-1 h-3.5 w-3.5" />
+                    {autoBackupDir ? "تغییر پوشه..." : "انتخاب پوشه..."}
+                  </Button>
+                )}
+              </div>
+              <p className="text-[11px] text-muted-foreground" aria-live="polite">
+                {lastAutoBackupAt
+                  ? `آخرین پشتیبان خودکار: ${faDateLong(lastAutoBackupAt)} ساعت ${faTime(lastAutoBackupAt)}`
+                  : "هنوز پشتیبان خودکاری گرفته نشده است — به‌محض رسیدن بازه ساخته می‌شود."}
+              </p>
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                فایل‌ها با نام «ForoshYar-Pro-Backup-&lt;تاریخ&gt;.json» در پوشه انتخابی انباشته می‌شوند؛ فایل قدیمی‌تر را می‌توانید دستی پاک کنید.
+              </p>
+            </div>
+          )}
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={() => downloadProBackup()}>
             <Download />
@@ -1041,68 +1090,6 @@ function DataSection() {
           toast.success("همه داده‌ها پاک شد");
         }}
       />
-    </SectionCard>
-  );
-}
-
-/* ---------------- ۹) درباره فروش‌یار ---------------- */
-
-const DEV_NAME = "محمدامین محبتی";
-const DEV_EMAIL = "mohammadaminmohabbatii@gmail.com";
-
-function AboutSection() {
-  const copyEmail = async () => {
-    try {
-      await navigator.clipboard.writeText(DEV_EMAIL);
-      toast.success("ایمیل کپی شد");
-    } catch {
-      toast.error("کپی انجام نشد");
-    }
-  };
-
-  const rows: { label: string; value: string; ltr?: boolean }[] = [
-    { label: "نام نرم‌افزار", value: "فروش‌یار" },
-    { label: "نسخه", value: toFa(APP_VERSION) },
-    { label: "شماره Build", value: toFa(String(APP_BUILD)) },
-    { label: "تاریخ انتشار این نسخه", value: faDate(APP_RELEASE_TS) },
-    { label: "زبان و چیدمان", value: "فارسی — راست‌به‌چپ" },
-    { label: "طراح و توسعه‌دهنده", value: DEV_NAME },
-    { label: "ایمیل", value: DEV_EMAIL, ltr: true },
-  ];
-
-  return (
-    <SectionCard title="درباره فروش‌یار" icon={Info}>
-      <div className="grid gap-1">
-        {rows.map((r, i) => (
-          <div key={r.label}>
-            {i > 0 && <Separator className="my-2" />}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span className="text-muted-foreground">{r.label}</span>
-              <span
-                className={cn("font-bold", r.ltr && "font-mono text-xs tabular-nums")}
-                dir={r.ltr ? "ltr" : undefined}
-              >
-                {r.value}
-              </span>
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" className="gap-1.5" onClick={copyEmail}>
-          <Copy className="h-3.5 w-3.5" />
-          کپی ایمیل
-        </Button>
-        <Button variant="outline" size="sm" asChild>
-          <a href={`mailto:${DEV_EMAIL}`} className="gap-1.5">
-            <Mail className="h-3.5 w-3.5" />
-            ارتباط با توسعه‌دهنده
-          </a>
-        </Button>
-      </div>
-      <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-        نسخه برنامه از اطلاعات واقعی ساخت خوانده می‌شود و با هر انتشار خودکار به‌روز می‌شود.
-      </p>
     </SectionCard>
   );
 }

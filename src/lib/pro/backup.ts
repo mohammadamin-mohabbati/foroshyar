@@ -91,6 +91,125 @@ export function downloadProBackup(): void {
   useStore.getState().markBackedUp();
 }
 
+/* ---------------- پشتیبان‌گیری خودکار ---------------- */
+
+export type AutoBackupMode = Profile["autoBackupMode"];
+
+/** طول بازه پشتیبان خودکار به میلی‌ثانیه — صفر یعنی خاموش */
+export function autoBackupPeriodMs(mode: AutoBackupMode, minutes: number): number {
+  const MIN = 60_000;
+  switch (mode) {
+    case "minutes":
+      return Math.max(2, Math.min(720, Math.round(minutes) || 30)) * MIN;
+    case "hourly":
+      return 60 * MIN;
+    case "daily":
+      return 24 * 60 * MIN;
+    case "weekly":
+      return 7 * 24 * 60 * MIN;
+    case "monthly":
+      return 30 * 24 * 60 * MIN;
+    default:
+      return 0;
+  }
+}
+
+/** برچسب فارسی بازه — برای نمایش در تنظیمات */
+export function autoBackupModeLabel(mode: AutoBackupMode, minutes: number): string {
+  switch (mode) {
+    case "minutes":
+      return `هر ${faNum(minutes)} دقیقه`;
+    case "hourly":
+      return "ساعتی";
+    case "daily":
+      return "روزی";
+    case "weekly":
+      return "هفتگی";
+    case "monthly":
+      return "ماهی";
+    default:
+      return "خاموش";
+  }
+}
+
+/** اگر نوبت پشتیبان خودکار رسیده باشد اجرا می‌کند — هر ۳۰ ثانیه از ProApp صدا زده می‌شود */
+export async function runAutoBackupIfDue(): Promise<boolean> {
+  const s = useStore.getState();
+  const p = s.profile;
+  const period = autoBackupPeriodMs(p.autoBackupMode, p.autoBackupMinutes);
+  if (period <= 0) return false;
+  const last = p.lastAutoBackupAt ?? p.lastBackupAt ?? 0;
+  if (Date.now() - last < period) return false;
+  return writeAutoBackup();
+}
+
+/** ساخت و ذخیره پشتیبان خودکار — در ویندوز در پوشه انتخابی، در مرورگر دانلود می‌شود */
+export async function writeAutoBackup(): Promise<boolean> {
+  const s = useStore.getState();
+  const data: ProData = {
+    profile: s.profile,
+    categories: s.categories,
+    products: s.products,
+    customers: s.customers,
+    suppliers: s.suppliers,
+    warehouses: s.warehouses,
+    invoices: s.invoices,
+    purchases: s.purchases,
+    returns: s.returns,
+    transfers: s.transfers,
+    countSessions: s.countSessions,
+    accounts: s.accounts,
+    transactions: s.transactions,
+    stockMovements: s.stockMovements,
+    priceChanges: s.priceChanges,
+    checks: s.checks,
+    installments: s.installments,
+    users: s.users,
+    activityLog: s.activityLog,
+  };
+  const file: ProBackupFile = {
+    app: PRO_APP_ID,
+    schema: 1,
+    version: APP_VERSION,
+    exportedAt: Date.now(),
+    data,
+  };
+  const payload = JSON.stringify(file);
+  const bridge = (window as unknown as { foroshyar?: { writeBackup?: (payload: string, dir: string) => Promise<string | null> } }).foroshyar;
+  try {
+    if (bridge?.writeBackup && s.profile.autoBackupDir) {
+      const written = await bridge.writeBackup(payload, s.profile.autoBackupDir);
+      if (!written) throw new Error("مسیر پشتیبان در دسترس نیست");
+    } else {
+      /* مرورگر یا پوشه انتخاب‌نشده — دانلود خودکار */
+      const name = proBackupFileName("Auto");
+      const blob = new Blob([payload], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+    useStore.setState((st) => ({
+      profile: { ...st.profile, lastAutoBackupAt: Date.now(), lastBackupAt: Date.now() },
+    }));
+    import("sonner").then(({ toast }) =>
+      toast.success("پشتیبان‌گیری خودکار انجام شد", { duration: 4000 })
+    );
+    return true;
+  } catch (e) {
+    import("sonner").then(({ toast }) =>
+      toast.error("پشتیبان‌گیری خودکار ناموفق بود", {
+        description: e instanceof Error ? e.message : String(e),
+      })
+    );
+    return false;
+  }
+}
+
 function clampStr(v: unknown, max: number): string {
   return typeof v === "string" ? v.slice(0, max) : "";
 }

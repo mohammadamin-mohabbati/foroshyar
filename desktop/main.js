@@ -2,7 +2,7 @@
    استراتژی امن: سرو‌کردن خروجی استاتیک Next (پوشه out) روی سرور داخلی
    127.0.0.1 با پورت تصادفی؛ بدون nodeIntegration و با contextIsolation */
 
-const { app, BrowserWindow, Menu, shell, protocol, session } = require("electron");
+const { app, BrowserWindow, Menu, shell, protocol, session, ipcMain } = require("electron");
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -133,6 +133,36 @@ function startServer() {
     });
   });
 }
+
+/* پل پشتیبان‌گیری خودکار — انتخاب پوشه مقصد و نوشتن امن فایل پشتیبان */
+ipcMain.handle("fy:choose-backup-dir", async () => {
+  const { dialog } = require("electron");
+  const win = BrowserWindow.getAllWindows()[0];
+  const res = await dialog.showOpenDialog(win, {
+    title: "انتخاب پوشه پشتیبان خودکار",
+    buttonLabel: "انتخاب این پوشه",
+    properties: ["openDirectory", "createDirectory"],
+  });
+  if (res.canceled || !res.filePaths[0]) return null;
+  return res.filePaths[0];
+});
+
+ipcMain.handle("fy:write-backup", async (_e, payload, dir) => {
+  try {
+    if (typeof payload !== "string" || payload.length === 0) return null;
+    if (typeof dir !== "string" || !path.isAbsolute(dir)) return null;
+    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return null;
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+    /* نام فایل اینجا ساخته می‌شود تا هیچ مسیر دلخواهی از رندرر تزریق نشود */
+    const target = path.join(dir, `ForoshYar-Pro-Backup-${stamp}.json`);
+    fs.writeFileSync(target, payload, "utf8");
+    return target;
+  } catch {
+    return null;
+  }
+});
 
 function createWindow() {
   mainWindow = new BrowserWindow({

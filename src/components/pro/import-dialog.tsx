@@ -4,7 +4,8 @@
    سه مرحله: انتخاب فایل ← تطبیق ستون‌ها ← بررسی و ثبت
    - فایل xlsx با ExcelJS (dynamic import) و CSV با پارسر متنی خوانده می‌شود
    - ردیف اول فایل سرستون است؛ تطبیق خودکار ستون‌ها با امکان تغییر دستی
-   - تشخیص ردیف تکراری، گزارش ردیف‌های نادیده‌گرفته‌شده و دانلود قالب نمونه */
+   - تشخیص ردیف تکراری با سه حالت: رد شو / جایگزین فعلی کن / تغییر نام و ذخیره
+   - دانلود قالب نمونه و گزارش ردیف‌های نادیده‌گرفته‌شده */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -27,7 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Dialog,
   DialogContent,
@@ -304,9 +305,36 @@ function RowStatusBadge({ r }: { r: ImportRow }) {
 
 interface ImportResult {
   imported: number;
+  replaced: number;
+  renamed: number;
   dupSkipped: number;
   failed: number;
   skipped: { row: number; reason: string }[];
+}
+
+type DupMode = "skip" | "replace" | "rename";
+
+const DUP_MODES: { value: DupMode; label: string; desc: string }[] = [
+  { value: "skip", label: "رد شو", desc: "ردیف‌های تکراری ثبت نمی‌شوند (پیش‌فرض)" },
+  { value: "replace", label: "جایگزین فعلی کن", desc: "اطلاعات موجود با داده جدید فایل به‌روزرسانی می‌شود" },
+  { value: "rename", label: "تغییر نام بده و ثبت کن", desc: "با پسوند «(کپی)» به‌عنوان مورد جدید ذخیره می‌شود" },
+];
+
+/** نام جایگزین یکتا برای حالت «تغییر نام» — پسوند خوانا به‌جای (۱) */
+function uniqueCopyName(name: string, taken: Set<string>): string {
+  const base = `${name} (کپی)`;
+  if (!taken.has(base)) {
+    taken.add(base);
+    return base;
+  }
+  for (let n = 2; n < 100; n += 1) {
+    const candidate = `${name} (کپی ${faNum(n)})`;
+    if (!taken.has(candidate)) {
+      taken.add(candidate);
+      return candidate;
+    }
+  }
+  return `${name} (${Date.now().toString().slice(-4)})`;
 }
 
 /* ---------------- دیالوگ اصلی ---------------- */
@@ -334,7 +362,7 @@ export function ImportDialog({
   const [file, setFile] = useState<File | null>(null);
   const [rows, setRows] = useState<string[][]>([]);
   const [mapping, setMapping] = useState<Record<string, number>>({});
-  const [allowDup, setAllowDup] = useState(false);
+  const [dupMode, setDupMode] = useState<DupMode>("skip");
   const [parsing, setParsing] = useState(false);
   const [importing, setImporting] = useState(false);
   const [templateLoading, setTemplateLoading] = useState(false);
@@ -346,7 +374,7 @@ export function ImportDialog({
     setFile(null);
     setRows([]);
     setMapping({});
-    setAllowDup(false);
+    setDupMode("skip");
     setParsing(false);
     setImporting(false);
     setResult(null);
@@ -471,8 +499,8 @@ export function ImportDialog({
   );
 
   const importable = useMemo(
-    () => validated.filter((r) => !r.error && (!r.dup || allowDup)).length,
-    [validated, allowDup]
+    () => validated.filter((r) => !r.error && (!r.dup || dupMode !== "skip")).length,
+    [validated, dupMode]
   );
 
   const nameUnmapped = (mapping.name ?? IGNORE) < 0;
@@ -557,7 +585,14 @@ export function ImportDialog({
       const skipped: { row: number; reason: string }[] = [];
       const catMap = new Map<string, string>();
       for (const c of useStore.getState().categories) catMap.set(normHeader(c.name), c.id);
+      /* نام‌های اشغال‌شده برای تولید پسوند «کپی» یکتا */
+      const takenNames = new Set<string>([
+        ...useStore.getState().products.map((p) => p.name),
+        ...useStore.getState().customers.map((c) => c.name),
+      ]);
       let imported = 0;
+      let replaced = 0;
+      let renamed = 0;
       let dupSkipped = 0;
       let failed = 0;
       for (const r of validated) {
@@ -566,7 +601,7 @@ export function ImportDialog({
           failed++;
           continue;
         }
-        if (r.dup && !allowDup) {
+        if (r.dup && dupMode === "skip") {
           skipped.push({ row: r.row, reason: r.dupReason });
           dupSkipped++;
           continue;
@@ -588,22 +623,46 @@ export function ImportDialog({
               }
               categoryId = id ?? null;
             }
-            useStore.getState().addProduct({
+            const base = {
               name: r.name,
               code: r.code,
               categoryId,
-              type: "goods",
               unit: UNITS.includes(r.unit) ? r.unit : "عدد",
               purchasePrice: r.purchasePrice,
               salePrice: r.salePrice,
               minStock: r.minStock,
-              maxStock: 0,
-              image: "",
               note: r.note,
-              active: true,
-            });
+            };
+            if (r.dup && dupMode === "replace") {
+              /* جایگزینی — تطبیق با کد بارکد، وگرنه نام */
+              const st = useStore.getState();
+              const existing =
+                (r.code ? st.products.find((p) => !!p.code && p.code === r.code) : undefined) ??
+                st.products.find((p) => p.name === r.name);
+              if (existing) {
+                useStore.getState().updateProduct(existing.id, base);
+                replaced++;
+              } else {
+                useStore.getState().addProduct({ ...base, type: "goods", maxStock: 0, image: "", active: true });
+                imported++;
+              }
+            } else if (r.dup && dupMode === "rename") {
+              useStore.getState().addProduct({
+                ...base,
+                name: uniqueCopyName(r.name, takenNames),
+                code: "", /* کد تکراری برای نسخه کپی خالی می‌شود */
+                type: "goods",
+                maxStock: 0,
+                image: "",
+                active: true,
+              });
+              renamed++;
+            } else {
+              useStore.getState().addProduct({ ...base, type: "goods", maxStock: 0, image: "", active: true });
+              imported++;
+            }
           } else {
-            useStore.getState().addCustomer({
+            const base = {
               name: r.name,
               phone: r.phone,
               address: r.address,
@@ -611,11 +670,33 @@ export function ImportDialog({
               sheba: r.sheba,
               nationalId: r.nationalId,
               creditLimit: r.creditLimit,
-              redeemedPoints: 0,
               note: r.note,
-            });
+            };
+            if (r.dup && dupMode === "replace") {
+              const st = useStore.getState();
+              const existing =
+                (r.phone ? st.customers.find((c) => !!c.phone && c.phone === r.phone) : undefined) ??
+                st.customers.find((c) => c.name === r.name);
+              if (existing) {
+                useStore.getState().updateCustomer(existing.id, base);
+                replaced++;
+              } else {
+                useStore.getState().addCustomer({ ...base, redeemedPoints: 0 });
+                imported++;
+              }
+            } else if (r.dup && dupMode === "rename") {
+              useStore.getState().addCustomer({
+                ...base,
+                name: uniqueCopyName(r.name, takenNames),
+                phone: "", /* تلفن تکراری برای نسخه کپی خالی می‌شود */
+                redeemedPoints: 0,
+              });
+              renamed++;
+            } else {
+              useStore.getState().addCustomer({ ...base, redeemedPoints: 0 });
+              imported++;
+            }
           }
-          imported++;
         } catch (err) {
           failed++;
           skipped.push({
@@ -624,10 +705,11 @@ export function ImportDialog({
           });
         }
       }
-      setResult({ imported, dupSkipped, failed, skipped });
-      toast.success(`فایل ورودی: ${faNum(imported)} ردیف ثبت شد`);
+      setResult({ imported, replaced, renamed, dupSkipped, failed, skipped });
+      const total = imported + replaced + renamed;
+      toast.success(`فایل ورودی: ${faNum(total)} ردیف پردازش شد`);
       toast.info("جزئیات ورود فایل", {
-        description: `${faNum(imported)} موفق • ${faNum(dupSkipped)} تکراری نادیده‌گرفته • ${faNum(failed)} خطا`,
+        description: `${faNum(imported)} جدید • ${faNum(replaced)} جایگزین‌شده • ${faNum(renamed)} با تغییر نام • ${faNum(dupSkipped)} تکراری رد‌شده • ${faNum(failed)} خطا`,
       });
       if (skipped.length === 0) {
         window.setTimeout(() => onOpenChange(false), 1100);
@@ -685,20 +767,26 @@ export function ImportDialog({
               <div
                 className={cn(
                   "flex items-start gap-3 rounded-2xl border border-transparent p-4",
-                  result.imported > 0 ? "bg-success-soft" : "bg-danger-soft"
+                  result.imported + result.replaced + result.renamed > 0 ? "bg-success-soft" : "bg-danger-soft"
                 )}
               >
-                {result.imported > 0 ? (
+                {result.imported + result.replaced + result.renamed > 0 ? (
                   <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-success" />
                 ) : (
                   <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-danger-text" />
                 )}
                 <div>
-                  <p className={cn("text-sm font-extrabold", result.imported > 0 ? "text-success" : "text-danger-text")}>
-                    {faNum(result.imported)} ردیف {result.imported > 0 ? "با موفقیت ثبت شد" : "ثبت نشد"}
+                  <p
+                    className={cn(
+                      "text-sm font-extrabold",
+                      result.imported + result.replaced + result.renamed > 0 ? "text-success" : "text-danger-text"
+                    )}
+                  >
+                    {faNum(result.imported + result.replaced + result.renamed)} ردیف پردازش شد
                   </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {faNum(result.imported)} موفق • {faNum(result.dupSkipped)} تکراری نادیده‌گرفته •{" "}
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    {faNum(result.imported)} جدید • {faNum(result.replaced)} جایگزین‌شده •{" "}
+                    {faNum(result.renamed)} تغییر نام • {faNum(result.dupSkipped)} تکراری رد‌شده •{" "}
                     {faNum(result.failed)} خطا
                   </p>
                 </div>
@@ -893,16 +981,30 @@ export function ImportDialog({
                   </div>
                 ))}
               </div>
-              <div className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5">
-                <div>
-                  <Label htmlFor="allow-dup-switch" className="text-xs font-bold">
-                    ثبت موارد تکراری
-                  </Label>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    اگر روشن باشد، ردیف‌های تکراری هم ثبت می‌شوند (پیش‌فرض: خاموش).
-                  </p>
-                </div>
-                <Switch id="allow-dup-switch" checked={allowDup} onCheckedChange={setAllowDup} />
+              <div className="rounded-xl border px-3 py-2.5">
+                <Label className="text-xs font-bold">مدیریت ردیف‌های تکراری</Label>
+                <RadioGroup
+                  value={dupMode}
+                  onValueChange={(v) => setDupMode(v as DupMode)}
+                  className="mt-2 grid gap-2"
+                >
+                  {DUP_MODES.map((m) => (
+                    <Label
+                      key={m.value}
+                      htmlFor={`dup-${m.value}`}
+                      className={cn(
+                        "flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 text-xs transition-colors",
+                        dupMode === m.value && "border-primary/50 bg-tint"
+                      )}
+                    >
+                      <RadioGroupItem id={`dup-${m.value}`} value={m.value} className="mt-0.5" />
+                      <span className="grid gap-0.5">
+                        <span className="font-bold">{m.label}</span>
+                        <span className="text-[11px] leading-relaxed text-muted-foreground">{m.desc}</span>
+                      </span>
+                    </Label>
+                  ))}
+                </RadioGroup>
               </div>
               <div className="overflow-hidden rounded-xl border">
                 <div className="max-h-56 overflow-y-auto">
@@ -949,8 +1051,7 @@ export function ImportDialog({
               </div>
               {importable === 0 && validated.length > 0 && (
                 <p className="text-xs font-bold text-danger-text">
-                  هیچ ردیف قابل ثبتی وجود ندارد — ستون «{nameLabel}» را تعیین کنید یا «ثبت موارد تکراری» را
-                  روشن کنید.
+                  هیچ ردیف قابل ثبتی وجود ندارد — ستون «{nameLabel}» را تعیین کنید یا در «مدیریت ردیف‌های تکراری» حالت دیگری را انتخاب کنید.
                 </p>
               )}
             </div>

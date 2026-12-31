@@ -1,7 +1,7 @@
 "use client";
 
 /* فروش‌یار — ماژول درباره‌ما
-   شناسنامه برنامه، توسعه‌دهنده، امنیت و حریم خصوصی، مجوزهای متن‌باز — کاملاً کلاینت-محلی */
+   شناسنامه برنامه، توسعه‌دهنده، امنیت و حریم خصوصی — کاملاً کلاینت-محلی */
 
 import { useEffect, useState } from "react";
 import {
@@ -9,7 +9,6 @@ import {
   Copy,
   Info,
   Mail,
-  ScrollText,
   ShieldCheck,
   Store,
   UserRound,
@@ -23,30 +22,10 @@ import { PageHeader, SectionCard } from "@/components/pro/ui";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 
-declare global {
-  interface Window {
-    foroshyar?: { desktop?: boolean };
-  }
-}
+/* پل ویندوز — تعریف سراسری در src/types/foroshyar.d.ts */
 
 const DEV_NAME = "محمدامین محبتی";
 const DEV_EMAIL = "mohammadaminmohabbatii@gmail.com";
-
-/* کتابخانه‌های متن‌باز استفاده‌شده در فروش‌یار */
-const LIBS: { name: string }[] = [
-  { name: "React" },
-  { name: "Next.js" },
-  { name: "Tailwind CSS" },
-  { name: "shadcn/ui" },
-  { name: "Radix UI" },
-  { name: "Zustand" },
-  { name: "ExcelJS" },
-  { name: "jsPDF" },
-  { name: "html2canvas-pro" },
-  { name: "JsBarcode" },
-  { name: "Recharts" },
-  { name: "Lucide Icons" },
-];
 
 const PRIVACY_POINTS = [
   "همه داده‌ها فقط روی همین دستگاه ذخیره می‌شود",
@@ -104,7 +83,7 @@ function HeroSection({ logo, platform }: { logo: string; platform: string }) {
         <div className="min-w-0 flex-1">
           <h2 className="text-xl font-black md:text-2xl">فروش‌یار</h2>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground md:text-[13px]">
-            سامانه مدیریت فروش و انبارداری — کاملاً آفلاین
+            سامانه مدیریت فروش و انبارداری
           </p>
         </div>
       </div>
@@ -177,44 +156,6 @@ function PrivacySection() {
   );
 }
 
-/* ---------------- کارت مجوزها و کتابخانه‌های متن‌باز ---------------- */
-
-function LicensesSection() {
-  return (
-    <SectionCard title="مجوزها و کتابخانه‌های متن‌باز" icon={ScrollText}>
-      <div className="overflow-hidden rounded-xl border">
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="bg-muted/60 text-muted-foreground">
-              <th className="px-3 py-2 text-right font-bold">کتابخانه</th>
-              <th className="w-24 px-3 py-2 text-left font-bold">مجوز</th>
-            </tr>
-          </thead>
-          <tbody>
-            {LIBS.map((lib) => (
-              <tr key={lib.name} className="border-t">
-                <td className="px-3 py-2">
-                  <span dir="ltr" className="font-mono font-bold">
-                    {lib.name}
-                  </span>
-                </td>
-                <td className="px-3 py-2 text-left">
-                  <span dir="ltr" className="font-mono text-muted-foreground">
-                    MIT
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
-        از تلاش توسعه‌دهندگان متن‌باز سپاسگزاریم
-      </p>
-    </SectionCard>
-  );
-}
-
 /* ---------------- صفحه درباره‌ما ---------------- */
 
 export function AboutScreen() {
@@ -231,14 +172,13 @@ export function AboutScreen() {
     <div>
       <PageHeader
         title="درباره‌ما"
-        subtitle="شناسنامه برنامه، توسعه‌دهنده و مجوزها"
+        subtitle="شناسنامه برنامه و توسعه‌دهنده"
         icon={Info}
       />
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
         <HeroSection logo={profile.logo} platform={platform} />
         <DeveloperSection />
         <PrivacySection />
-        <LicensesSection />
         <p className="pb-2 text-center text-[11px] text-muted-foreground">
           ارتباط با توسعه‌دهنده:{" "}
           <span dir="ltr" className="font-mono">

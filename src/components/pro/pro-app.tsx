@@ -22,7 +22,6 @@ import {
   RotateCcw,
   ScanBarcode,
   Settings,
-  ShieldUser,
   ShoppingCart,
   Sun,
   Trash2,
@@ -97,10 +96,8 @@ import { SettingsScreen } from "./settings-screen";
 import { OnboardingDialog } from "./onboarding";
 import { PosScreen } from "./pos-screen";
 import { ChecksScreen } from "./checks-screen";
-import { UsersScreen } from "./users-screen";
 import { AboutScreen } from "./about-screen";
 import { moduleEnabled, type ModuleId } from "@/lib/pro/types";
-import { useLang, useT, type TKey } from "@/lib/pro/i18n";
 import { downloadProBackup } from "@/lib/pro/backup";
 
 type NavItem = { id: ScreenId; label: string; icon: typeof LayoutDashboard; mod?: ModuleId };
@@ -151,7 +148,6 @@ const NAV: { key: NavSectionKey; section: string; items: NavItem[] }[] = [
     key: "system",
     section: "سیستم",
     items: [
-      { id: "users", label: SCREEN_LABEL.users, icon: ShieldUser, mod: "users" },
       { id: "about", label: SCREEN_LABEL.about, icon: Info },
       { id: "settings", label: SCREEN_LABEL.settings, icon: Settings },
     ],
@@ -178,8 +174,6 @@ function NavList({ compact }: { compact?: boolean }) {
   const screen = useStore((s) => s.screen);
   const setScreen = useStore((s) => s.setScreen);
   const modules = useStore((s) => s.profile.modules);
-  const lang = useLang();
-  const t = useT();
   const groups = useMemo(
     () =>
       NAV.map((g) => ({
@@ -189,18 +183,18 @@ function NavList({ compact }: { compact?: boolean }) {
     [modules]
   );
   return (
-    <nav aria-label="ناوبری اصلی" className="flex-1 space-y-4 overflow-y-auto scroll-thin px-3 py-4" dir={lang === "en" ? "ltr" : undefined}>
+    <nav aria-label="ناوبری اصلی" className="flex-1 space-y-4 overflow-y-auto scroll-thin px-3 py-4">
       {groups.map((group) => (
         <div key={group.section}>
           {!compact && (
             <p className="mb-1.5 px-2.5 text-[10px] font-bold tracking-wide text-muted-foreground">
-              {lang === "en" ? t((`nav.${group.key}`) as TKey) : group.section}
+              {group.section}
             </p>
           )}
           <ul className="space-y-1">
             {group.items.map((item) => {
               const active = screen === item.id;
-              const label = lang === "en" ? t((`screen.${item.id}`) as TKey) : item.label;
+              const label = item.label;
               return (
                 <li key={item.id}>
                   <button
@@ -647,10 +641,11 @@ function CommandPalette() {
   );
 }
 
-/* بنر یادآور پشتیبان‌گیری دوره‌ای */
+/* بنر یادآور پشتیبان‌گیری دوره‌ای — فقط وقتی پشتیبان خودکار خاموش است */
 function BackupReminderBanner() {
   const profile = useStore((s) => s.profile);
   const [dismissed, setDismissed] = useState(false);
+  if (profile.autoBackupMode !== "off") return null;
   if (!profile.autoBackupDays || profile.autoBackupDays <= 0) return null;
   if (dismissed) return null;
   const last = profile.lastBackupAt ?? 0;
@@ -708,14 +703,25 @@ export function ProApp() {
   const setDark = useStore((s) => s.setDark);
   const dark = useStore((s) => s.profile.dark);
   const openNewInvoice = useStore((s) => s.openNewInvoice);
-  const lang = useLang();
+  const autoBackupMode = useStore((s) => s.profile.autoBackupMode);
   const calendar = useStore((s) => s.profile.calendar);
-  /* زبان و جهت رابط — شمسی/میلادی در همان تابع faDate اعمال می‌شود */
+  /* چیدمان همیشه راست‌به‌چپ — کل برنامه از سمت راست چیده می‌شود */
   useEffect(() => {
-    document.documentElement.dir = lang === "en" ? "ltr" : "rtl";
-    document.documentElement.lang = lang;
+    document.documentElement.dir = "rtl";
+    document.documentElement.lang = "fa";
     setCalendarMode(calendar);
-  }, [lang, calendar]);
+  }, [calendar]);
+
+  /* موتور پشتیبان‌گیری خودکار — هر ۳۰ ثانیه بازه را بررسی می‌کند */
+  useEffect(() => {
+    if (autoBackupMode === "off") return;
+    const tick = () => {
+      import("@/lib/pro/backup").then(({ runAutoBackupIfDue }) => runAutoBackupIfDue());
+    };
+    tick();
+    const iv = window.setInterval(tick, 30_000);
+    return () => window.clearInterval(iv);
+  }, [autoBackupMode]);
 
   /* ساخت نخستین حساب کاری — بعد از آماده‌شدن هر دو حافظه */
   useEffect(() => {
@@ -776,8 +782,6 @@ export function ProApp() {
         return <ChecksScreen />;
       case "reports":
         return <ReportsScreen />;
-      case "users":
-        return <UsersScreen />;
       case "about":
         return <AboutScreen />;
       case "settings":

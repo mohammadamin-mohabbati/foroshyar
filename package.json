@@ -51,8 +51,7 @@
           ]
         }
       ],
-      "icon": "desktop/build/icon.ico",
-      "signAndEditExecutable": false
+      "icon": "desktop/build/icon.ico"
     },
     "nsis": {
       "oneClick": false,

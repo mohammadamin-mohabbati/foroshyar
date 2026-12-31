@@ -3,10 +3,27 @@
 خروجی: dist-desktop/ForoshYar-1.3.0-portable-win64.zip (بدون نیاز به نصب)"""
 
 import os
+import shutil
 import zipfile
 
 PORTABLE_DIR = "/home/z/my-project/dist-desktop/portable/ForoshYar"
 OUT_ZIP = "/home/z/my-project/dist-desktop/ForoshYar-1.3.0-portable-win64.zip"
+SOURCE_DIR = "/home/z/my-project/dist-desktop/win-unpacked"
+
+
+def prepare_tree():
+    """مونتاژ پوشه قابل‌حمل از win-unpacked آیکون‌دار"""
+    if os.path.isdir(PORTABLE_DIR):
+        shutil.rmtree(PORTABLE_DIR)
+    os.makedirs(PORTABLE_DIR)
+    shutil.copytree(SOURCE_DIR, PORTABLE_DIR, dirs_exist_ok=True)
+    os.makedirs(os.path.join(PORTABLE_DIR, "Data"), exist_ok=True)
+    for junk in ("resources/elevate.exe", "resources/app-update.yml"):
+        p = os.path.join(PORTABLE_DIR, junk)
+        if os.path.exists(p):
+            os.remove(p)
+    open(os.path.join(PORTABLE_DIR, "PORTABLE"), "w").close()
+    print("portable tree assembled from", SOURCE_DIR)
 
 README = """فروش‌یار ۱.۳.۰ — نسخه قابل‌حمل (بدون نیاز به نصب)
 ====================================================
@@ -96,6 +113,7 @@ def verify_zip():
 
 
 if __name__ == "__main__":
+    prepare_tree()
     write_readme()
     zip_portable()
     verify_zip()

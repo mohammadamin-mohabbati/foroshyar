@@ -378,7 +378,7 @@ export function PosScreen() {
         >
           <div className="space-y-3">
             <div className="relative">
-              <ScanBarcode className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <ScanBarcode className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 ref={searchRef}
                 autoFocus
@@ -386,7 +386,7 @@ export function PosScreen() {
                 onChange={(e) => setSearch(e.target.value)}
                 onKeyDown={handleSearchKey}
                 placeholder="جستجوی نام یا کد بارکد…"
-                className="h-11 bg-background pr-9 text-sm"
+                className="h-11 bg-background ps-9 pe-8 text-sm"
               />
               {search && (
                 <button
@@ -395,7 +395,7 @@ export function PosScreen() {
                     searchRef.current?.focus();
                   }}
                   aria-label="پاک‌کردن جستجو"
-                  className="absolute left-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:bg-muted"
+                  className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:bg-muted"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
