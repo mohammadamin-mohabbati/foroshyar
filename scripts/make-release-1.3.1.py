@@ -5,6 +5,7 @@
 
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -110,20 +111,52 @@ def upload_raw(url, filepath, token):
         return e.code, json.loads(e.read().decode() or "{}"), digest
 
 
-def download_hash(url, token):
-    req = urllib.request.Request(url, headers={
-        "Authorization": f"Bearer {token}",
-        "User-Agent": "foroshyar-release",
-        "Accept": "application/octet-stream",
-    })
+def download_hash(repo, asset_id, token):
+    """دانلود asset با API گیت‌هاب (Accept: octet-stream) — برای مخزن خصوصی هم کار می‌کند"""
+    req = urllib.request.Request(
+        f"https://api.github.com/repos/{repo}/releases/assets/{asset_id}",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/octet-stream",
+            "User-Agent": "foroshyar-release",
+        },
+    )
+    opener = urllib.request.build_opener(_NoRedirect)
+
+    class _Ctx:
+        pass
+
+    try:
+        with opener.open(req) as r:
+            final_url = r.geturl()
+            if final_url.startswith("https://api.github.com"):
+                h = hashlib.sha256()
+                while True:
+                    chunk = r.read(1 << 20)
+                    if not chunk:
+                        break
+                    h.update(chunk)
+                return h.hexdigest()
+            loc = final_url
+    except urllib.error.HTTPError as e:
+        if e.code not in (301, 302, 303, 307):
+            raise
+        loc = e.headers["Location"]
+    # ریدایرکت به S3 — بدون هدر Authorization
+    plain = urllib.request.Request(loc, headers={"User-Agent": "foroshyar-release"})
     h = hashlib.sha256()
-    with urllib.request.urlopen(req) as r:
+    with urllib.request.urlopen(plain) as r:
         while True:
             chunk = r.read(1 << 20)
             if not chunk:
                 break
             h.update(chunk)
     return h.hexdigest()
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 def ensure_release(repo, token):
@@ -143,17 +176,25 @@ def ensure_release(repo, token):
 def upload_asset(repo, rel, name, filepath, token):
     assets = rel.get("assets", [])
     have = next((a for a in assets if a["name"] == name), None)
-    up = rel["upload_url"].split("{")[0]
+    local_size = os.path.getsize(filepath)
+    if have and have["size"] == local_size:
+        # همان فایل با همان حجم — فقط اعتبارسنجی هش
+        local = hashlib.sha256(open(filepath, "rb").read()).hexdigest()
+        gh = download_hash(repo, have["id"], token)
+        if gh == local:
+            print(f"[{repo}] {name} already present and sha256 MATCH ({local_size} bytes) — skip upload")
+            return
+        print(f"[{repo}] {name} present but hash MISMATCH — re-uploading")
     if have:
-        print(f"[{repo}] {name} already present ({have['size']} bytes) — deleting and re-uploading")
         api("DELETE", f"/repos/{repo}/releases/assets/{have['id']}", token)
+    up = rel["upload_url"].split("{")[0]
     code, asset, digest = upload_raw(f"{up}?name={name}", filepath, token)
     if code not in (200, 201):
         print(f"[{repo}] upload failed {code}: {asset}", file=sys.stderr)
         sys.exit(1)
     print(f"[{repo}] uploaded {name} → {asset['size']} bytes")
     # اعتبارسنجی: دانلود از گیت‌هاب و تطبیق هش
-    gh = download_hash(asset["browser_download_url"], token)
+    gh = download_hash(repo, asset["id"], token)
     status = "MATCH" if gh == digest else "MISMATCH!"
     print(f"[{repo}] sha256 verified: {status}")
     if gh != digest:
@@ -162,7 +203,6 @@ def upload_asset(repo, rel, name, filepath, token):
 
 def main():
     token = get_token()
-    ok = True
     for repo in REPOS:
         rel = ensure_release(repo, token)
         upload_asset(repo, rel, "ForoshYar-Setup-1.3.1.exe", SETUP, token)
