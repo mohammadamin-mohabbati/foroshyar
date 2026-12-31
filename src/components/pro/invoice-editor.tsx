@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  Award,
   BookUser,
   CheckCircle2,
   ChevronDown,
@@ -38,6 +39,7 @@ import {
   type StockMovement,
   type Warehouse,
 } from "@/lib/pro/types";
+import { moduleEnabled } from "@/lib/pro/types";
 import {
   customerStats,
   docTotals,
@@ -131,6 +133,13 @@ interface Draft {
   issueDate: number;
   dueDate: number | null;
   note: string;
+  /* مصرف امتیاز باشگاه */
+  redeemedPoints: number;
+  pointsValue: number;
+  correctsId?: string;
+  status?: "active" | "voided";
+  voidedAt?: number;
+  voidReason?: string;
 }
 
 function newDraft(type: DocType, invoices: Invoice[], profile: Profile, warehouses: Warehouse[]): Draft {
@@ -151,6 +160,8 @@ function newDraft(type: DocType, invoices: Invoice[], profile: Profile, warehous
     taxRate: profile.taxRate,
     shipping: 0,
     payments: [],
+    redeemedPoints: 0,
+    pointsValue: 0,
     issueDate: new Date().setHours(0, 0, 0, 0),
     dueDate: null,
     note: "",
@@ -218,6 +229,8 @@ export function InvoiceEditor({
         // eslint-disable-next-line react-hooks/set-state-in-effect -- ریست فرم هنگام باز شدن دیالوگ/واکنش به فلگ فروشگاه
         setDraft({
           ...invoice,
+          redeemedPoints: invoice.redeemedPoints ?? 0,
+          pointsValue: invoice.pointsValue ?? 0,
           warehouseId: wh?.id ?? "",
           items: invoice.items.map((i) => ({ ...i })),
           payments: invoice.payments.map((p) => ({ ...p })),
@@ -285,6 +298,18 @@ export function InvoiceEditor({
   const totals = docTotals(draft);
   const paid = paidTotal(draft);
   const remaining = Math.max(0, totals.total - paid);
+
+  /* ---------- امتیاز باشگاه ---------- */
+  const clubOn = moduleEnabled(profile.modules, "club");
+  const perPoint = Math.max(1, profile.loyaltyPointValue);
+  const custStat = draft.customerId ? stats.get(draft.customerId) : undefined;
+  const availPoints = draft.type === "sale" && clubOn && custStat ? custStat.availablePoints : 0;
+  const baseBeforePoints = Math.max(0, totals.subtotal - totals.invoiceDiscount);
+  const maxPoints = Math.min(availPoints, Math.floor(baseBeforePoints / perPoint));
+  const setPoints = (n: number) => {
+    const capped = Math.max(0, Math.min(maxPoints, Math.round(n)));
+    patch({ redeemedPoints: capped, pointsValue: capped * perPoint });
+  };
 
   const changeType = (v: DocType) => {
     const st = useStore.getState();
@@ -489,7 +514,18 @@ export function InvoiceEditor({
       createdAt: invoice?.createdAt || Date.now(),
       updatedAt: Date.now(),
       payments: draft.type === "sale" ? draft.payments : [],
+      redeemedPoints: draft.type === "sale" ? draft.redeemedPoints : 0,
+      pointsValue: draft.type === "sale" ? draft.pointsValue : 0,
     };
+    /* مصرف امتیاز نباید از موجودی مشتری بیشتر باشد */
+    if (draft.type === "sale" && draft.redeemedPoints > 0) {
+      const avail = draft.customerId ? (stats.get(draft.customerId)?.availablePoints ?? 0) : 0;
+      const already = invoice && invoice.id && invoice.redeemedPoints ? invoice.redeemedPoints : 0;
+      if (draft.redeemedPoints > avail + already) {
+        toast.error("امتیاز مصرفی از امتیاز موجود مشتری بیشتر است");
+        return;
+      }
+    }
     saveInvoice(inv);
     toast.success(
       draft.type === "sale"
@@ -1100,6 +1136,54 @@ export function InvoiceEditor({
                     </SectionCard>
                   )}
 
+                  {/* ۶.۵ — امتیاز باشگاه مشتریان */}
+                  {draft.type === "sale" && clubOn && (
+                    <SectionCard title="امتیاز باشگاه مشتریان" icon={Award}>
+                      {draft.customerId ? (
+                        <div className="flex flex-wrap items-center gap-3">
+                          <div className="rounded-xl bg-tint px-3 py-2 text-xs">
+                            <span className="font-bold text-brand">
+                              امتیاز موجود: {faNum(availPoints)}
+                            </span>
+                            <span className="mr-2 text-[10px] text-muted-foreground">
+                              هر امتیاز = {fmtMoney(perPoint, currency)} تخفیف
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Label className="text-xs">مصرف امتیاز</Label>
+                            <Input
+                              dir="ltr"
+                              inputMode="numeric"
+                              value={draft.redeemedPoints ? String(draft.redeemedPoints) : ""}
+                              onChange={(e) => setPoints(parseInt(toEnDigits(e.target.value).replace(/[^\d]/g, ""), 10) || 0)}
+                              disabled={maxPoints <= 0}
+                              className="h-9 w-24 text-left text-xs tabular-nums"
+                              aria-label="تعداد امتیاز مصرفی"
+                            />
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-9 text-xs"
+                              onClick={() => setPoints(maxPoints)}
+                              disabled={maxPoints <= 0}
+                            >
+                              مصرف حداکثر ({faNum(maxPoints)})
+                            </Button>
+                          </div>
+                          {draft.redeemedPoints > 0 && (
+                            <Badge variant="secondary" className="border-transparent bg-tint text-brand">
+                              تخفیف امتیازی: {fmtMoney(draft.pointsValue, currency)}
+                            </Badge>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">
+                          برای مصرف امتیاز، ابتدا مشتری را انتخاب کنید.
+                        </p>
+                      )}
+                    </SectionCard>
+                  )}
+
                   {/* ۷ — توضیحات */}
                   <SectionCard title="توضیحات" icon={StickyNote}>
                     <Textarea
@@ -1126,6 +1210,16 @@ export function InvoiceEditor({
                           {fmtMoney(totals.itemsDiscount + totals.invoiceDiscount, currency)}
                         </span>
                       </div>
+                      {draft.type === "sale" && draft.pointsValue > 0 && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-muted-foreground">
+                            تخفیف امتیاز باشگاه ({faNum(draft.redeemedPoints)} امتیاز)
+                          </span>
+                          <span className="font-bold tabular-nums text-danger-text">
+                            {fmtMoney(totals.pointsDiscount, currency)}
+                          </span>
+                        </div>
+                      )}
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-muted-foreground">
                           مالیات{draft.taxEnabled ? ` (${faNum(draft.taxRate)}٪)` : ""}

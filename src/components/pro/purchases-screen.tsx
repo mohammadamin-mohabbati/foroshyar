@@ -324,6 +324,13 @@ export function PurchasesScreen() {
   const [paymentTargetId, setPaymentTargetId] = useState<string | null>(null);
   const [previewTargetId, setPreviewTargetId] = useState<string | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  /* ابطال سند خرید */
+  const voidPurchase = useStore((s) => s.voidPurchase);
+  const savePurchaseStore = useStore((s) => s.savePurchase);
+  const purchaseStart = useStore((s) => s.profile.purchaseStart);
+  const [voidTargetId, setVoidTargetId] = useState<string | null>(null);
+  const [voidReason, setVoidReason] = useState("");
+  const voidTarget = purchases.find((p) => p.id === voidTargetId) ?? null;
 
   const paymentTarget = useMemo(
     () => purchases.find((p) => p.id === paymentTargetId) ?? null,
@@ -529,9 +536,16 @@ export function PurchasesScreen() {
                 const summary = p.items.map((it) => `${it.name} ×${faNum(it.qty)}`).join(" | ");
                 const whName = warehouses.find((w) => w.id === p.warehouseId)?.name ?? "—";
                 return (
-                  <TableRow key={p.id}>
+                  <TableRow key={p.id} className={cn(p.status === "voided" && "opacity-55")}>
                     <TableCell className="whitespace-nowrap font-extrabold tabular-nums">
-                      {faNum(parseInt(p.number, 10) || 0)}
+                      <div className="flex items-center gap-1.5">
+                        {faNum(parseInt(p.number, 10) || 0)}
+                        {p.status === "voided" && (
+                          <Badge variant="secondary" className="border border-destructive/30 bg-destructive/10 text-[10px] font-bold text-destructive">
+                            ابطال‌شده
+                          </Badge>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell className="whitespace-nowrap tabular-nums">{faDate(p.issueDate)}</TableCell>
                     <TableCell className="max-w-[160px]">
@@ -579,21 +593,39 @@ export function PurchasesScreen() {
                             <Eye className="h-4 w-4" />
                             مشاهده و چاپ
                           </DropdownMenuItem>
-                          <DropdownMenuItem className="gap-2" onClick={() => openEdit(p)}>
-                            <Pencil className="h-4 w-4" />
-                            ویرایش
-                          </DropdownMenuItem>
-                          <DropdownMenuItem className="gap-2" onClick={() => setPaymentTargetId(p.id)}>
-                            <Wallet className="h-4 w-4" />
-                            ثبت پرداخت
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            className="gap-2 text-danger-text focus:text-danger-text"
-                            onClick={() => setDeleteTargetId(p.id)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                            حذف
-                          </DropdownMenuItem>
+                          {p.status !== "voided" && (
+                            <>
+                              <DropdownMenuItem className="gap-2" onClick={() => openEdit(p)}>
+                                <Pencil className="h-4 w-4" />
+                                ویرایش
+                              </DropdownMenuItem>
+                              <DropdownMenuItem className="gap-2" onClick={() => setPaymentTargetId(p.id)}>
+                                <Wallet className="h-4 w-4" />
+                                ثبت پرداخت
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                className="gap-2 text-danger-text focus:text-danger-text"
+                                onClick={() => {
+                                  setVoidTargetId(p.id);
+                                  setVoidReason("");
+                                }}
+                              >
+                                <Ban className="h-4 w-4" />
+                                ابطال سند…
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                          {p.status === "voided" && (
+                            <>
+                              <DropdownMenuItem
+                                className="gap-2 text-danger-text focus:text-danger-text"
+                                onClick={() => setDeleteTargetId(p.id)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                                حذف نهایی سند ابطالی
+                              </DropdownMenuItem>
+                            </>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
@@ -634,15 +666,64 @@ export function PurchasesScreen() {
         onOpenChange={(o) => {
           if (!o) setDeleteTargetId(null);
         }}
-        title={`حذف خرید ${deleteTarget?.number ?? ""}`}
-        message="گردش‌های انبار و تراکنش‌های صندوق این خرید حذف و موجودی بازگردانی می‌شود. این عمل قابل بازگشت نیست."
+        title={`حذف نهایی سند ابطالی ${deleteTarget?.number ?? ""}`}
+        message="این سند قبلاً ابطال شده و اثر مالی ندارد؛ سند ابطالی از فهرست خریدها حذف می‌شود. سندهای فعال قابل حذف نیستند."
         onConfirm={() => {
           if (!deleteTarget) return;
-          deletePurchase(deleteTarget.id);
-          toast.success(`خرید ${deleteTarget.number} حذف شد و موجودی بازگردانی گردید`);
+          const res = deletePurchase(deleteTarget.id);
+          if (res.ok) {
+            toast.success(`سند ابطالی خرید ${deleteTarget.number} حذف شد`);
+          } else {
+            toast.error(res.error ?? "حذف ممکن نشد");
+          }
           setDeleteTargetId(null);
         }}
       />
+
+      {/* دیالوگ ابطال سند خرید */}
+      <Dialog open={voidTargetId !== null} onOpenChange={(o) => { if (!o) { setVoidTargetId(null); setVoidReason(""); } }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <Ban className="h-5 w-5" />
+              ابطال فاکتور خرید {voidTarget ? voidTarget.number : ""}
+            </DialogTitle>
+            <DialogDescription>
+              با ابطال خرید، کالاهای دریافت‌شده از انبار برداشت می‌شوند و تراکنش‌های پرداخت با سند معکوس لغو می‌شوند. خود سند با نشان «ابطال‌شده» بایگانی می‌ماند.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="void-purchase-reason">دلیل ابطال</Label>
+            <Input
+              id="void-purchase-reason"
+              value={voidReason}
+              onChange={(e) => setVoidReason(e.target.value)}
+              placeholder="مثلاً: مغایرت با فاکتور تأمین‌کننده"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setVoidTargetId(null); setVoidReason(""); }}>
+              انصراف
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                if (!voidTarget) return;
+                const res = voidPurchase(voidTarget.id, voidReason);
+                if (res.ok) {
+                  toast.success(`خرید ${voidTarget.number} ابطال شد`);
+                } else {
+                  toast.error(res.error ?? "ابطال ممکن نشد");
+                }
+                setVoidTargetId(null);
+                setVoidReason("");
+              }}
+            >
+              ابطال سند
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

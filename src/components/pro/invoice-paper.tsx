@@ -76,6 +76,7 @@ export function InvoicePaper({ invoice }: { invoice: Invoice }) {
 
   /* امتیاز باشگاه مشتریِ طرف حساب */
   const stat = invoice.customerId ? customerStats(customers, invoices, returns, profile).get(invoice.customerId) : undefined;
+  const correctsOf = invoice.correctsId ? invoices.find((i) => i.id === invoice.correctsId) : undefined;
 
   const hasPayInfo = Boolean(
     profile.cardNumber || profile.sheba || profile.accountNumber || profile.bankName || profile.accountHolder
@@ -122,6 +123,20 @@ export function InvoicePaper({ invoice }: { invoice: Invoice }) {
       <div className="mt-4 rounded-lg bg-[#0F8A6B] py-2 text-center text-sm font-extrabold text-white">
         {isSale ? "فاکتور فروش کالا و خدمات" : "پیش‌فاکتور (استعلام قیمت)"}
       </div>
+
+      {/* مهر ابطال سند */}
+      {invoice.status === "voided" && (
+        <div className="mt-3 rounded-lg border-2 border-dashed border-red-600 bg-red-50 px-4 py-2 text-center text-sm font-extrabold text-red-700">
+          ابطال‌شده — این سند اثر مالی ندارد
+          {invoice.voidedAt ? ` — تاریخ ابطال: ${faDate(invoice.voidedAt)}` : ""}
+          {invoice.voidReason ? ` — دلیل: ${invoice.voidReason}` : ""}
+        </div>
+      )}
+      {invoice.correctsId && (
+        <div className="mt-2 rounded-lg border border-[#0F8A6B]/40 bg-[#0F8A6B]/5 px-4 py-2 text-center text-xs font-bold text-[#0B5D50]">
+          سند اصلاحی — جانشین سند ابطال‌شده شماره {showNumber(correctsOf?.number ?? "")}
+        </div>
+      )}
 
       {/* اطلاعات سند */}
       <div className="mt-4 grid grid-cols-1 gap-4 rounded-lg border border-gray-200 p-3 text-xs sm:grid-cols-2">
@@ -192,6 +207,12 @@ export function InvoicePaper({ invoice }: { invoice: Invoice }) {
           <TotalRow label="جمع اقلام" value={fmtMoney(t.itemsGross, currency)} />
           <TotalRow label="تخفیف اقلام" value={fmtMoney(t.itemsDiscount, currency)} />
           <TotalRow label="تخفیف فاکتور" value={fmtMoney(t.invoiceDiscount, currency)} />
+          {t.pointsDiscount > 0 && (
+            <TotalRow
+              label={`تخفیف امتیاز باشگاه (${faNum(invoice.redeemedPoints ?? 0)} امتیاز)`}
+              value={fmtMoney(t.pointsDiscount, currency)}
+            />
+          )}
           <TotalRow
             label={`مالیات${invoice.taxEnabled ? ` (${faNum(invoice.taxRate)}٪)` : ""}`}
             value={fmtMoney(t.tax, currency)}

@@ -4,7 +4,7 @@
    سقف مرجوعی هر قلم = مقدار فروش − مرجوعی‌های قبلی؛ برگشت انبار و عودت صندوق خودکار */
 
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Undo2 } from "lucide-react";
+import { CheckCircle2, Plus, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { useStore } from "@/lib/pro/store";
 import {
@@ -28,6 +28,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -38,11 +39,19 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { QtyInput } from "@/components/pro/ui";
+import { MoneyInput, QtyInput } from "@/components/pro/ui";
 
 interface RowState {
   checked: boolean;
   qty: number;
+}
+
+interface ExchangeRow {
+  productId: string | null;
+  name: string;
+  qty: number;
+  unit: string;
+  unitPrice: number;
 }
 
 function showNumber(n: string): string {
@@ -61,12 +70,16 @@ export function ReturnDialog({
   const returns = useStore((s) => s.returns);
   const addReturn = useStore((s) => s.addReturn);
   const currency = useStore((s) => s.profile.currency);
+  const products = useStore((s) => s.products);
 
   const [rows, setRows] = useState<Record<string, RowState>>({});
   const [reason, setReason] = useState<ReturnReason>("customer");
   const [refundMethod, setRefundMethod] = useState<RefundMethod>("cash");
   const [restock, setRestock] = useState(true);
   const [note, setNote] = useState("");
+  /* تعویض کالا */
+  const [exchangeRows, setExchangeRows] = useState<ExchangeRow[]>([]);
+  const [exchangePick, setExchangePick] = useState<string>("");
 
   /* مرجوع‌شده هر قلم — کلید: productId ?? name */
   const returnedByItem = useMemo(() => {
@@ -105,6 +118,8 @@ export function ReturnDialog({
     setRefundMethod("cash");
     setRestock(true);
     setNote("");
+    setExchangeRows([]);
+    setExchangePick("");
   }, [open, invoice]);
 
   if (!invoice) return null;
@@ -124,6 +139,28 @@ export function ReturnDialog({
 
   const setRow = (id: string, p: Partial<RowState>) => {
     setRows((r) => (r[id] ? { ...r, [id]: { ...r[id], ...p } } : r));
+  };
+
+  /* ---------- تعویض کالا ---------- */
+  const exchangeTotal = exchangeRows.reduce((sum, r) => sum + Math.round(r.qty * r.unitPrice), 0);
+  const net = refundTotal - exchangeTotal;
+  const hasExchange = exchangeRows.length > 0;
+
+  const addExchangeRow = () => {
+    const p = products.find((x) => x.id === exchangePick);
+    if (!p) {
+      toast.error("کالای جایگزین را انتخاب کنید");
+      return;
+    }
+    setExchangeRows((rs) => [
+      ...rs,
+      { productId: p.id, name: p.name, qty: 1, unit: p.unit, unitPrice: p.salePrice },
+    ]);
+    setExchangePick("");
+  };
+
+  const setExchangeRow = (idx: number, patch: Partial<ExchangeRow>) => {
+    setExchangeRows((rs) => rs.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
   };
 
   const handleSubmit = () => {
@@ -158,15 +195,23 @@ export function ReturnDialog({
       restock,
       refundMethod,
       note: note.trim(),
+      exchangeItems: hasExchange ? exchangeRows : undefined,
     });
     if (!doc) {
       toast.error("فاکتور یافت نشد؛ ثبت مرجوعی ممکن نشد");
       return;
     }
     toast.success(
-      `مرجوعی ${showNumber(doc.number)} ثبت شد` +
-        (restock ? " — کالا به انبار برگشت گردید" : "") +
-        (refundMethod !== "credit" ? " — عودت وجه در صندوق ثبت شد" : " — از مانده مشتری کسر شد")
+      hasExchange
+        ? `تعویض کالا ${showNumber(doc.number)} ثبت شد` +
+            (net > 0
+              ? ` — عودت ${fmtMoney(net, currency)} در صندوق ثبت شد`
+              : net < 0
+                ? ` — دریافت مابه‌التفاوت ${fmtMoney(-net, currency)} در صندوق ثبت شد`
+                : " — بدون مابه‌التفاوت")
+        : `مرجوعی ${showNumber(doc.number)} ثبت شد` +
+            (restock ? " — کالا به انبار برگشت گردید" : "") +
+            (refundMethod !== "credit" ? " — عودت وجه در صندوق ثبت شد" : " — از مانده مشتری کسر شد")
     );
     onOpenChange(false);
   };
@@ -258,6 +303,96 @@ export function ReturnDialog({
                 <span className="text-sm font-extrabold tabular-nums text-brand">{fmtMoney(refundTotal, currency)}</span>
               </div>
 
+              {/* تعویض کالا (اختیاری) */}
+              <div className="rounded-xl border p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-extrabold">تعویض کالا (اختیاری)</p>
+                    <p className="mt-0.5 text-[10px] text-muted-foreground">
+                      اگر مشتری به‌جای وجه، کالای دیگری بگیرد، این‌جا اضافه کنید؛ کالاهای جایگزین از انبار خارج و فقط مابه‌التفاوت تسویه می‌شود.
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-2 flex items-center gap-2">
+                  <Select value={exchangePick} onValueChange={setExchangePick}>
+                    <SelectTrigger className="h-9 flex-1 text-xs">
+                      <SelectValue placeholder="انتخاب کالای جایگزین…" />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-60">
+                      {products
+                        .filter((p) => p.active)
+                        .map((p) => (
+                          <SelectItem key={p.id} value={p.id}>
+                            {p.name} — {fmtMoney(p.salePrice, currency)}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                  <Button variant="outline" size="sm" className="gap-1" onClick={addExchangeRow}>
+                    <Plus className="h-3.5 w-3.5" />
+                    افزودن
+                  </Button>
+                </div>
+                {exchangeRows.length > 0 && (
+                  <div className="mt-3 space-y-2">
+                    {exchangeRows.map((r, idx) => (
+                      <div key={idx} className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-2">
+                        <span className="min-w-28 flex-1 truncate text-xs font-bold">{r.name}</span>
+                        <QtyInput
+                          value={r.qty}
+                          onChange={(n) => setExchangeRow(idx, { qty: Math.max(1, n) })}
+                          className="h-8 w-20 text-xs"
+                        />
+                        <MoneyInput
+                          value={r.unitPrice}
+                          onChange={(n) => setExchangeRow(idx, { unitPrice: n })}
+                          className="h-8 w-32 text-xs"
+                        />
+                        <span className="w-28 text-left text-xs font-bold tabular-nums">
+                          {fmtMoney(Math.round(r.qty * r.unitPrice), currency)}
+                        </span>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-danger-text"
+                          aria-label="حذف کالای جایگزین"
+                          onClick={() => setExchangeRows((rs) => rs.filter((_, i) => i !== idx))}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* خلاصه تسویه */}
+              {hasExchange ? (
+                <div className="space-y-1.5 rounded-xl border bg-muted/30 px-4 py-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">جمع عودت کالا</span>
+                    <span className="font-bold tabular-nums">{fmtMoney(refundTotal, currency)}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">ارزش کالاهای جایگزین</span>
+                    <span className="font-bold tabular-nums">{fmtMoney(exchangeTotal, currency)}</span>
+                  </div>
+                  <div className="flex items-center justify-between border-t pt-1.5">
+                    <span className="font-extrabold">
+                      {net >= 0 ? "عودت خالص به مشتری" : "دریافت مابه‌التفاوت از مشتری"}
+                    </span>
+                    <span className={cn("font-extrabold tabular-nums", net < 0 ? "text-warning" : "text-brand")}>
+                      {fmtMoney(Math.abs(net), currency)}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-tint px-4 py-3">
+                  <span className="text-xs font-extrabold text-brand">مبلغ عودت نهایی</span>
+                  <span className="text-sm font-extrabold tabular-nums text-brand">{fmtMoney(refundTotal, currency)}</span>
+                </div>
+              )}
+
               {/* تنظیمات مرجوعی */}
               <div className="grid gap-3 rounded-xl border bg-muted/30 p-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
@@ -322,7 +457,9 @@ export function ReturnDialog({
               </Button>
               <Button onClick={handleSubmit} className="gap-1.5">
                 <Undo2 className="h-4 w-4" />
-                ثبت مرجوعی ({fmtMoney(refundTotal, currency)})
+                {hasExchange
+                  ? `ثبت تعویض کالا (${fmtMoney(Math.abs(net), currency)} ${net < 0 ? "دریافت" : "عودت"})`
+                  : `ثبت مرجوعی (${fmtMoney(refundTotal, currency)})`}
               </Button>
             </DialogFooter>
           )}

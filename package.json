@@ -1,11 +1,14 @@
 {
   "name": "froshyar",
-  "version": "1.2.4",
+  "version": "1.3.0",
   "private": true,
+  "description": "فروش‌یار — سامانه مدیریت فروش و انبارداری (نسخه ویندوز)",
+  "author": "Mohammadamin Mohabbati <mohammadaminmohabbatii@gmail.com>",
   "scripts": {
     "dev": "next dev -p 3000 2>&1 | tee dev.log",
     "build": "next build",
     "build:win": "NEXT_PUBLIC_VARIANT=windows next build",
+    "dist:win": "NEXT_PUBLIC_VARIANT=windows next build && electron-builder --win nsis zip",
     "start": "NODE_ENV=production bun .next/standalone/server.js 2>&1 | tee server.log",
     "lint": "eslint .",
     "db:push": "prisma db push --accept-data-loss",
@@ -17,6 +20,53 @@
     "apk": "next build && npx cap sync android && cd android && ./gradlew assembleRelease",
     "aab": "next build && npx cap sync android && cd android && ./gradlew bundleRelease",
     "postinstall": "patch-package"
+  },
+  "build": {
+    "appId": "ir.foroshyar.desktop",
+    "productName": "ForoshYar",
+    "copyright": "Copyright © 2026 Mohammadamin Mohabbati",
+    "directories": {
+      "output": "dist-desktop",
+      "buildResources": "desktop/build"
+    },
+    "files": [
+      "desktop/**/*",
+      "out/**/*",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "desktop/build/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "فروش‌یار",
+      "artifactName": "ForoshYar-Setup-${version}.${ext}",
+      "installerIcon": "desktop/build/icon.ico",
+      "uninstallerIcon": "desktop/build/icon.ico"
+    },
+    "npmRebuild": false,
+    "buildDependenciesFromSource": false
   },
   "dependencies": {
     "@capacitor/android": "^8.5.3",
@@ -60,6 +110,7 @@
     "@reactuses/core": "^6.0.5",
     "@tanstack/react-query": "^5.82.0",
     "@tanstack/react-table": "^8.21.3",
+    "@types/jsbarcode": "^3.11.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
@@ -69,6 +120,7 @@
     "framer-motion": "^12.23.2",
     "html2canvas-pro": "^2.5.2",
     "input-otp": "^1.4.2",
+    "jsbarcode": "^3.12.3",
     "jspdf": "^4.2.1",
     "lucide-react": "^0.525.0",
     "next": "^16.1.1",
@@ -84,6 +136,7 @@
     "react-resizable-panels": "^3.0.3",
     "react-syntax-highlighter": "^15.6.1",
     "recharts": "^2.15.4",
+    "remark-gfm": "^4",
     "sharp": "^0.34.3",
     "sonner": "^2.0.6",
     "tailwind-merge": "^3.3.1",
@@ -101,11 +154,14 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "bun-types": "^1.3.4",
+    "electron": "37",
+    "electron-builder": "24.13.3",
     "eslint": "^9",
     "eslint-config-next": "^16.1.1",
     "patch-package": "^8.0.1",
     "tailwindcss": "^4",
     "tw-animate-css": "^1.3.5",
     "typescript": "^5"
-  }
+  },
+  "main": "desktop/main.js"
 }

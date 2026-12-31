@@ -8,6 +8,7 @@ import { useMemo } from "react";
 import {
   Banknote,
   BarChart3,
+  BellRing,
   Boxes,
   CalendarClock,
   ClipboardCheck,
@@ -40,12 +41,14 @@ import {
   monthlySeries,
   paymentStateOf,
   purchaseRemaining,
+  reminders,
   remainingOf,
   stockInfoOf,
   stockOf,
   topCustomers,
   topProducts,
   totalCashBalance,
+  type ReminderRow,
 } from "@/lib/pro/helpers";
 import type { StockStatus } from "@/lib/pro/helpers";
 import { jalaliMonthKey } from "@/lib/pro/jalali";
@@ -55,6 +58,8 @@ import { EmptyState, MiniBars, SectionCard, Sparkline, StatCard, StatusBadge } f
 import { exportProExcel } from "@/lib/pro/excel";
 import { downloadProBackup } from "@/lib/pro/backup";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 import {
   Table,
   TableBody,
@@ -82,6 +87,8 @@ export function DashboardScreen() {
   const products = useStore((s) => s.products);
   const customers = useStore((s) => s.customers);
   const transactions = useStore((s) => s.transactions);
+  const checks = useStore((s) => s.checks);
+  const installments = useStore((s) => s.installments);
   const stockMovements = useStore(selectStockMovements);
   const setScreen = useStore((s) => s.setScreen);
   const openNewInvoice = useStore((s) => s.openNewInvoice);
@@ -94,7 +101,7 @@ export function DashboardScreen() {
   const curMonthKey = useMemo(() => jalaliMonthKey(now), [now]);
 
   /* فاکتورهای فروش و سری‌های سبک برای نمودارها */
-  const salesInvoices = useMemo(() => invoices.filter((i) => i.type === "sale"), [invoices]);
+  const salesInvoices = useMemo(() => invoices.filter((i) => i.type === "sale" && i.status !== "voided"), [invoices]);
   const salesDocs = useMemo(
     () => salesInvoices.map((inv) => ({ issueDate: inv.issueDate, total: invoiceTotals(inv).total })),
     [salesInvoices]
@@ -160,6 +167,20 @@ export function DashboardScreen() {
     for (const st of cstats.values()) if (st.outstanding > 0) n += 1;
     return n;
   }, [cstats]);
+
+  /* یادآورهای فعال — چک، قسط، بدهی سررسید گذشته، کمبود موجودی */
+  const reminderRows = useMemo(
+    () =>
+      reminders({
+        checks,
+        installments,
+        invoices,
+        products,
+        movements: stockMovements,
+        profile,
+      }),
+    [checks, installments, invoices, products, stockMovements, profile]
+  );
 
   const inventory = useMemo(() => {
     let value = 0;
@@ -336,6 +357,18 @@ export function DashboardScreen() {
           onClick={() => setScreen("customers")}
         />
       </section>
+
+      {/* یادآورها */}
+      <RemindersCard
+        rows={reminderRows}
+        currency={currency}
+        onOpen={(kind) => {
+          if (kind === "check" || kind === "installment") setScreen("checks");
+          else if (kind === "debt") setScreen("invoices");
+          else if (kind === "stock") setScreen("warehouse");
+          else setScreen("settings");
+        }}
+      />
 
       {/* نمودارها */}
       <section aria-label="نمودارهای فروش" className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -590,5 +623,72 @@ export function DashboardScreen() {
         </div>
       </SectionCard>
     </div>
+  );
+}
+
+/* ---------------- کارت یادآورها ---------------- */
+
+const REMINDER_KIND_LABEL: Record<ReminderRow["kind"], string> = {
+  check: "چک",
+  installment: "قسط",
+  debt: "بدهی",
+  stock: "انبار",
+  backup: "پشتیبان",
+};
+
+function RemindersCard({
+  rows,
+  currency,
+  onOpen,
+}: {
+  rows: ReminderRow[];
+  currency: "toman" | "rial";
+  onOpen: (kind: ReminderRow["kind"]) => void;
+}) {
+  void currency;
+  return (
+    <SectionCard title="یادآورها و هشدارها" icon={BellRing}>
+      {rows.length === 0 ? (
+        <p className="py-2 text-center text-xs text-muted-foreground">
+          یادآور فعالی وجود ندارد — همه چیز مرتب است.
+        </p>
+      ) : (
+        <div className="grid gap-2">
+          {rows.slice(0, 8).map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              onClick={() => onOpen(r.kind)}
+              className="flex items-center justify-between gap-3 rounded-xl border p-3 text-right transition-colors hover:bg-muted/40"
+            >
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={cn(
+                      "inline-block h-2 w-2 shrink-0 rounded-full",
+                      r.tone === "danger" ? "bg-destructive" : "bg-warning"
+                    )}
+                    aria-hidden
+                  />
+                  <span className="text-xs font-extrabold">{r.title}</span>
+                  <Badge variant="secondary" className="border-transparent bg-muted text-[10px] text-muted-foreground">
+                    {REMINDER_KIND_LABEL[r.kind]}
+                  </Badge>
+                </div>
+                <p className="mt-1 truncate text-[11px] text-muted-foreground">{r.detail}</p>
+              </div>
+              {r.dueAt !== null && (
+                <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">{faDate(r.dueAt)}</span>
+              )}
+            </button>
+          ))}
+          {rows.length > 8 && (
+            <p className="text-center text-[10px] text-muted-foreground">
+              و {faNum(rows.length - 8)} یادآور دیگر…
+            </p>
+          )}
+        </div>
+      )}
+    </SectionCard>
   );
 }

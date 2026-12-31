@@ -213,7 +213,7 @@ export function InvoicePreview({
   /* کپشن اشتراک — از الگوی تنظیمات با مشخصات همین فاکتور پر می‌شود */
   const resolvedCaption = invoice
     ? resolveShareCaption(shareCaptionTemplate, {
-        number: invoice.number ? faNum(invoice.number) : "—",
+        number: invoice.number ? faNum(Number(invoice.number)) : "—",
         customer: invoice.customerName || "مشتری عمومی",
         total: faMoney(invoiceTotals(invoice).total, useStore.getState().profile.currency),
         date: faDate(invoice.createdAt),

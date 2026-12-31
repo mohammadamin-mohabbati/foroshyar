@@ -13,12 +13,14 @@ import {
   useStore,
   type Customer,
   type Invoice,
+  type InvoiceItem,
   type PriceChange,
   type Product,
   type Profile,
   type ReturnDoc,
   type StockMovement,
 } from "@/lib/store";
+import { faNum, faMoney } from "@/lib/persian";
 
 /* ---------------- ذخیره فایل (وب + اندروید) با گزارش مسیر ---------------- */
 
@@ -208,13 +210,13 @@ function sanitizeProfile(raw: unknown): Partial<Profile> {
     accountHolder: asText(raw.accountHolder, 100),
     nationalId: asText(raw.nationalId, 12),
     shareCaption: asText(raw.shareCaption, 500),
-    currency: asEnum(raw.currency, ["toman", "rial"], "toman"),
+    currency: asEnum(raw.currency, ["toman", "rial"] as const, "toman"),
     taxEnabled: asBool(raw.taxEnabled),
     taxRate: asNum(raw.taxRate, 0, 100, 10),
     invoiceStart: Math.max(1, Math.round(asNum(raw.invoiceStart, 1, 1_000_000, 1))),
     footerThanks: asText(raw.footerThanks, 200),
     footerNote: asText(raw.footerNote, 300),
-    exportOrientation: asEnum(raw.exportOrientation, ["portrait", "landscape"], "portrait"),
+    exportOrientation: asEnum(raw.exportOrientation, ["portrait", "landscape"] as const, "portrait"),
     theme: asEnum(raw.theme, THEMES_IDS, "green"),
     dark: asBool(raw.dark),
     onboarded: asBool(raw.onboarded),
@@ -322,7 +324,7 @@ function sanitizeReturnItem(raw: unknown): ReturnDoc["items"][number] | null {
 function sanitizeReturn(raw: unknown): ReturnDoc | null {
   if (!isObj(raw)) return null;
   const items = Array.isArray(raw.items)
-    ? (raw.items.slice(0, 500).map(sanitizeReturnItem).filter(Boolean) as ReturnDoc["items"][])
+    ? (raw.items.slice(0, 500).map(sanitizeReturnItem).filter(Boolean) as ReturnDoc["items"])
     : [];
   if (items.length === 0) return null;
   return {
@@ -377,8 +379,8 @@ function sanitizePriceChange(raw: unknown): PriceChange | null {
 
 /** پاک‌سازی کامل داده پشتیبان — خروجی همیشه ساختار سالم */
 function sanitizeBackupData(data: Record<string, unknown>): BackupFile["data"] {
-  const arr = (v: unknown, fn: (x: unknown) => unknown, max = MAX_ROWS) =>
-    Array.isArray(v) ? v.slice(0, max).map(fn).filter(Boolean) : undefined;
+  const arr = <T,>(v: unknown, fn: (x: unknown) => T | null, max = MAX_ROWS) =>
+    Array.isArray(v) ? (v.slice(0, max).map(fn).filter(Boolean) as T[]) : undefined;
   return {
     profile: isObj(data.profile) ? sanitizeProfile(data.profile) : undefined,
     invoices: arr(data.invoices, sanitizeInvoice),

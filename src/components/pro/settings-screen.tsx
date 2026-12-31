@@ -15,9 +15,11 @@ import {
   FileSpreadsheet,
   ImageUp,
   Info,
+  Languages,
   Mail,
   Moon,
   Palette,
+  Puzzle,
   Receipt,
   Settings,
   Smartphone,
@@ -30,7 +32,7 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useStore, type ProData } from "@/lib/pro/store";
-import { THEMES, type Currency } from "@/lib/pro/types";
+import { MODULES, THEMES, defaultModules, moduleEnabled, type Currency, type ModuleId } from "@/lib/pro/types";
 import { downloadProBackup, downloadProDataBackup, readBackupFile } from "@/lib/pro/backup";
 import { currentProData } from "@/lib/pro/user-accounts";
 import { exportProExcel } from "@/lib/pro/excel";
@@ -39,6 +41,7 @@ import { APP_VERSION, APP_BUILD, APP_RELEASE_TS } from "@/lib/version";
 import { digitsOnly, formatCardNumber } from "@/lib/format";
 import { fileToDataUrl } from "@/lib/image";
 import { PageHeader, SectionCard, ConfirmDialog, QtyInput, MoneyInput } from "@/components/pro/ui";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -81,6 +84,7 @@ export function SettingsScreen() {
         <ImagesSection />
         <PayInfoSection />
         <InvoiceSection />
+        <ModulesSection />
         <AppearanceSection />
         <BackupSection />
         <ExcelSection />
@@ -466,6 +470,7 @@ function InvoiceSection() {
   const [invoiceStart, setInvoiceStart] = useSyncField(profile.invoiceStart);
   const [purchaseStart, setPurchaseStart] = useSyncField(profile.purchaseStart);
   const [loyaltyPer, setLoyaltyPer] = useSyncField(profile.loyaltyPer);
+  const [loyaltyPointValue, setLoyaltyPointValue] = useSyncField(profile.loyaltyPointValue);
   const [footerThanks, setFooterThanks] = useSyncField(profile.footerThanks);
   const [footerNote, setFooterNote] = useSyncField(profile.footerNote);
 
@@ -477,6 +482,7 @@ function InvoiceSection() {
       invoiceStart: Math.max(1, Math.round(invoiceStart) || 1),
       purchaseStart: Math.max(1, Math.round(purchaseStart) || 1),
       loyaltyPer: Math.max(0, Math.round(loyaltyPer)),
+      loyaltyPointValue: Math.max(1, Math.round(loyaltyPointValue)),
       footerThanks: footerThanks.trim(),
       footerNote: footerNote.trim(),
     });
@@ -533,6 +539,14 @@ function InvoiceSection() {
             <MoneyInput id="set-loyalty" value={loyaltyPer} onChange={setLoyaltyPer} className="w-44" />
             <span className="text-sm text-muted-foreground">تومان خرید = ۱ امتیاز باشگاه</span>
           </div>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <span className="text-sm text-muted-foreground">ارزش تخفیف هر امتیاز هنگام مصرف:</span>
+            <MoneyInput id="set-point-value" value={loyaltyPointValue} onChange={setLoyaltyPointValue} className="w-44" />
+            <span className="text-sm text-muted-foreground">تومان</span>
+          </div>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            در فاکتور فروش می‌توانید تا سقف موجود، امتیاز مشتری را به تخفیف تبدیل کنید؛ تخفیف امتیازی پیش از محاسبه مالیات اعمال می‌شود.
+          </p>
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="set-thanks">متن تشکر پای فاکتور</Label>
@@ -555,6 +569,91 @@ function InvoiceSection() {
   );
 }
 
+/* ---------------- ۴.۵) مدیریت ماژول‌ها ---------------- */
+
+function ModulesSection() {
+  const modules = useStore((s) => s.profile.modules);
+  const setModuleEnabled = useStore((s) => s.setModuleEnabled);
+  const logActivity = useStore((s) => s.logActivity);
+
+  const toggle = (id: ModuleId, enabled: boolean, label: string) => {
+    if (!enabled) {
+      /* وابستگی‌ها — ماژول‌هایی که به این ماژول وابسته‌اند */
+      const dependents = MODULES.filter((m) => m.deps.includes(id) && moduleEnabled(modules, m.id));
+      if (dependents.length > 0) {
+        toast.warning(
+          `ماژول‌های وابسته غیرفعال می‌شوند: ${dependents.map((d) => d.label).join("، ")}`,
+          { duration: 6000 }
+        );
+      }
+      const info = MODULES.find((m) => m.id === id);
+      if (info?.deps.length) {
+        const offDeps = info.deps.filter((d) => !moduleEnabled(modules, d));
+        if (offDeps.length > 0) {
+          toast.error("ابتدا ماژول‌های وابسته این ماژول را فعال کنید");
+          return;
+        }
+      }
+    }
+    setModuleEnabled(id, enabled);
+    logActivity(enabled ? "فعال‌سازی ماژول" : "غیرفعال‌سازی ماژول", label);
+    toast.success(enabled ? `ماژول «${label}» فعال شد` : `ماژول «${label}» غیرفعال شد — اطلاعات آن حفظ می‌شود`);
+  };
+
+  return (
+    <SectionCard title="مدیریت ماژول‌ها" icon={Puzzle}>
+      <p className="text-[11px] leading-relaxed text-muted-foreground">
+        امکانات برنامه به ماژول‌های مستقل تقسیم شده‌اند؛ غیرفعال‌کردن ماژول اطلاعات آن را حذف نمی‌کند و با فعال‌سازی مجدد همه داده‌ها برمی‌گردد. ماژول‌های پایه همیشه فعال هستند.
+      </p>
+      <div className="mt-3 grid gap-2">
+        {MODULES.map((m) => {
+          const on = moduleEnabled(modules, m.id);
+          return (
+            <div
+              key={m.id}
+              className={cn(
+                "flex items-center justify-between gap-3 rounded-xl border p-3 transition-colors",
+                on ? "bg-card" : "bg-muted/40"
+              )}
+            >
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-bold">{m.label}</span>
+                  <Badge variant="secondary" className="border-transparent bg-tint text-[10px] text-brand">
+                    نسخه {toFa(m.version)}
+                  </Badge>
+                  {m.core && (
+                    <Badge variant="secondary" className="border-transparent bg-tint text-[10px] text-brand">
+                      پایه
+                    </Badge>
+                  )}
+                  {!on && (
+                    <Badge variant="secondary" className="border-transparent bg-muted text-[10px] text-muted-foreground">
+                      غیرفعال
+                    </Badge>
+                  )}
+                </div>
+                <p className="mt-0.5 truncate text-[11px] text-muted-foreground" title={m.desc}>{m.desc}</p>
+                {m.deps.length > 0 && (
+                  <p className="mt-0.5 text-[10px] text-muted-foreground">
+                    وابسته به: {m.deps.map((d) => MODULES.find((x) => x.id === d)?.label ?? d).join("، ")}
+                  </p>
+                )}
+              </div>
+              <Switch
+                checked={on}
+                disabled={Boolean(m.core)}
+                aria-label={`فعال/غیرفعال ماژول ${m.label}`}
+                onCheckedChange={(v) => toggle(m.id, v, m.label)}
+              />
+            </div>
+          );
+        })}
+      </div>
+    </SectionCard>
+  );
+}
+
 /* ---------------- ۵) ظاهر ---------------- */
 
 function AppearanceSection() {
@@ -562,10 +661,59 @@ function AppearanceSection() {
   const dark = useStore((s) => s.profile.dark);
   const setTheme = useStore((s) => s.setTheme);
   const setDark = useStore((s) => s.setDark);
+  const lang = useStore((s) => s.profile.lang);
+  const calendar = useStore((s) => s.profile.calendar);
+  const updateProfile = useStore((s) => s.updateProfile);
+  const logActivity = useStore((s) => s.logActivity);
 
   return (
-    <SectionCard title="ظاهر" icon={Palette}>
-      <div className="flex flex-col gap-4">
+    <SectionCard title="ظاهر و زبان" icon={Palette}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-1.5">
+          <Label className="text-xs">زبان رابط کاربری</Label>
+          <Select
+            value={lang}
+            onValueChange={(v) => {
+              const next = v === "en" ? "en" : "fa";
+              updateProfile({ lang: next });
+              logActivity("تغییر زبان رابط", next === "fa" ? "فارسی" : "English");
+            }}
+          >
+            <SelectTrigger className="h-10" aria-label="زبان رابط کاربری">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="fa">فارسی — راست‌به‌چپ</SelectItem>
+              <SelectItem value="en">English — left-to-right</SelectItem>
+            </SelectContent>
+          </Select>
+          <p className="text-[11px] text-muted-foreground">
+            با تغییر زبان، چیدمان بین راست‌به‌چپ و چپ‌به‌راست جابه‌جا می‌شود.
+          </p>
+        </div>
+        <div className="grid gap-1.5">
+          <Label className="text-xs">تقویم نمایش تاریخ‌ها</Label>
+          <Select
+            value={calendar}
+            onValueChange={(v) => {
+              updateProfile({ calendar: v === "gregorian" ? "gregorian" : "persian" });
+            }}
+          >
+            <SelectTrigger className="h-10" aria-label="تقویم نمایش">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="persian">شمسی (جلالی)</SelectItem>
+              <SelectItem value="gregorian">میلادی (گرگوری)</SelectItem>
+            </SelectContent>
+          </Select>
+          <p className="text-[11px] text-muted-foreground">
+            روی همه تاریخ‌های برنامه اعمال می‌شود.
+          </p>
+        </div>
+      </div>
+      <div className="mt-4 border-t pt-4">
+        <div className="flex flex-col gap-4">
         <div>
           <p className="mb-2 text-sm font-bold">تم رنگی</p>
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
@@ -603,6 +751,7 @@ function AppearanceSection() {
           </div>
           <Switch checked={dark} onCheckedChange={(v) => setDark(v)} aria-label="حالت تاریک" />
         </div>
+        </div>
       </div>
     </SectionCard>
   );
@@ -613,6 +762,8 @@ function AppearanceSection() {
 function BackupSection() {
   const lastBackupAt = useStore((s) => s.profile.lastBackupAt);
   const restoreAll = useStore((s) => s.restoreAll);
+  const autoBackupDays = useStore((s) => s.profile.autoBackupDays);
+  const updateProfile = useStore((s) => s.updateProfile);
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<PendingRestore | null>(null);
   const [confirmRestore, setConfirmRestore] = useState(false);
@@ -665,6 +816,29 @@ function BackupSection() {
   return (
     <SectionCard title="پشتیبان‌گیری و بازیابی" icon={Database}>
       <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
+          <div className="min-w-0">
+            <p className="text-sm font-bold">یادآور پشتیبان‌گیری دوره‌ای</p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              اگر به اندازه این بازه پشتیبان نگیرید، بالای برنامه یادآور زرد نمایش داده می‌شود.
+            </p>
+          </div>
+          <Select
+            value={String(autoBackupDays)}
+            onValueChange={(v) => updateProfile({ autoBackupDays: parseInt(v, 10) || 0 })}
+          >
+            <SelectTrigger className="h-9 w-44" aria-label="بازه یادآور پشتیبان‌گیری">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="0">خاموش</SelectItem>
+              <SelectItem value="1">هر روز</SelectItem>
+              <SelectItem value="3">هر ۳ روز</SelectItem>
+              <SelectItem value="7">هر هفته</SelectItem>
+              <SelectItem value="30">هر ماه</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={() => downloadProBackup()}>
             <Download />

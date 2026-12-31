@@ -260,7 +260,7 @@ export function InvoicesScreen({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-bold">
-                      فاکتور #{inv.number ? faNum(inv.number) : "—"}
+                      فاکتور #{inv.number ? faNum(Number(inv.number)) : "—"}
                     </span>
                     <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
                       {inv.customerName || "مشتری عمومی"}
@@ -338,7 +338,7 @@ export function InvoicesScreen({
         <DialogContent aria-describedby={undefined} className="mx-auto max-w-sm rounded-3xl">
           <DialogHeader>
             <DialogTitle>
-              ثبت پرداخت — فاکتور #{paying?.number ? faNum(paying.number) : ""}
+              ثبت پرداخت — فاکتور #{paying?.number ? faNum(Number(paying.number)) : ""}
             </DialogTitle>
           </DialogHeader>
           {paying && (
@@ -391,7 +391,7 @@ export function InvoicesScreen({
           <AlertDialogHeader>
             <AlertDialogTitle>حذف فاکتور</AlertDialogTitle>
             <AlertDialogDescription>
-              فاکتور شماره {deleting?.number ? faNum(deleting.number) : ""} حذف شود؟ این
+              فاکتور شماره {deleting?.number ? faNum(Number(deleting.number)) : ""} حذف شود؟ این
               عملیات قابل بازگشت نیست.
             </AlertDialogDescription>
           </AlertDialogHeader>

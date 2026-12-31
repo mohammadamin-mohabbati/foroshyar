@@ -4,7 +4,7 @@
 
 import { faNum } from "@/lib/persian";
 import { APP_VERSION } from "@/lib/version";
-import { defaultProfile } from "./types";
+import { defaultProfile, defaultModules, MODULES } from "./types";
 import type {
   Customer,
   Invoice,
@@ -13,6 +13,7 @@ import type {
   Profile,
   ReturnDoc,
   StockMovement,
+  UserRow,
 } from "./types";
 import type { ProData } from "./store";
 import { useStore } from "./store";
@@ -82,6 +83,10 @@ export function downloadProBackup(): void {
     transactions: s.transactions,
     stockMovements: s.stockMovements,
     priceChanges: s.priceChanges,
+    checks: s.checks,
+    installments: s.installments,
+    users: s.users,
+    activityLog: s.activityLog,
   });
   useStore.getState().markBackedUp();
 }
@@ -140,6 +145,20 @@ export function validateProBackup(raw: unknown): { data: ProData } | string {
     dark: clampBool(profileRaw.dark, false),
     onboarded: clampBool(profileRaw.onboarded, false),
     lastBackupAt: typeof profileRaw.lastBackupAt === "number" ? profileRaw.lastBackupAt : null,
+    lang: profileRaw.lang === "en" ? ("en" as const) : ("fa" as const),
+    calendar: profileRaw.calendar === "gregorian" ? ("gregorian" as const) : ("persian" as const),
+    loyaltyPointValue: clampNum(profileRaw.loyaltyPointValue, 1_000_000_000) || 1000,
+    autoBackupDays: clampNum(profileRaw.autoBackupDays, 365),
+    modules: (() => {
+      const base = defaultModules();
+      const raw = profileRaw.modules as Record<string, unknown> | undefined;
+      if (raw) {
+        for (const m of MODULES) {
+          if (raw[m.id] === false) base[m.id] = false;
+        }
+      }
+      return base;
+    })(),
   };
 
   const arr = <T,>(v: unknown, map: (x: Record<string, unknown>, i: number) => T | null, cap = 50_000): T[] =>
@@ -267,6 +286,13 @@ export function validateProBackup(raw: unknown): { data: ProData } | string {
       note: clampStr(x.note, 2000),
       createdAt: clampNum(x.createdAt, Date.now() + 86_400_000) || Date.now(),
       updatedAt: clampNum(x.updatedAt, Date.now() + 86_400_000) || Date.now(),
+      /* ابطال سند و امتیاز باشگاه */
+      status: x.status === "voided" ? ("voided" as const) : undefined,
+      voidedAt: typeof x.voidedAt === "number" ? x.voidedAt : undefined,
+      voidReason: typeof x.voidReason === "string" ? clampStr(x.voidReason, 300) : undefined,
+      correctsId: typeof x.correctsId === "string" ? clampStr(x.correctsId, 60) : undefined,
+      redeemedPoints: typeof x.redeemedPoints === "number" ? clampNum(x.redeemedPoints, 1_000_000) : undefined,
+      pointsValue: typeof x.pointsValue === "number" ? clampNum(x.pointsValue, 1_000_000_000_000) : undefined,
     };
   }, 20_000);
 
@@ -309,6 +335,10 @@ export function validateProBackup(raw: unknown): { data: ProData } | string {
       updateCost: clampBool(x.updateCost, true),
       createdAt: clampNum(x.createdAt, Date.now() + 86_400_000) || Date.now(),
       updatedAt: clampNum(x.updatedAt, Date.now() + 86_400_000) || Date.now(),
+      status: x.status === "voided" ? ("voided" as const) : undefined,
+      voidedAt: typeof x.voidedAt === "number" ? x.voidedAt : undefined,
+      voidReason: typeof x.voidReason === "string" ? clampStr(x.voidReason, 300) : undefined,
+      correctsId: typeof x.correctsId === "string" ? clampStr(x.correctsId, 60) : undefined,
     };
   }, 20_000);
 
@@ -347,6 +377,26 @@ export function validateProBackup(raw: unknown): { data: ProData } | string {
       refundAmount: clampNum(x.refundAmount),
       note: clampStr(x.note, 2000),
       createdAt: clampNum(x.createdAt, Date.now() + 86_400_000) || Date.now(),
+      /* تعویض کالا */
+      exchangeItems: arr(
+        x.exchangeItems,
+        (ex, k) => {
+          const qty = clampNum(ex.qty, 99_999_999) || 1;
+          const unitPrice = clampNum(ex.unitPrice);
+          return {
+            id: clampStr(ex.id, 60) || `ex-${k}`,
+            productId: typeof ex.productId === "string" ? ex.productId : null,
+            name: clampStr(ex.name, 300),
+            qty,
+            unit: clampStr(ex.unit, 30) || "عدد",
+            unitPrice,
+            total: Math.max(0, Math.round(qty * unitPrice)),
+          };
+        },
+        1000
+      ),
+      exchangeTotal: typeof x.exchangeTotal === "number" ? clampNum(x.exchangeTotal, 1_000_000_000_000) : undefined,
+      netSettlement: typeof x.netSettlement === "number" ? clampNum(x.netSettlement, 1_000_000_000_000) : undefined,
     };
   }, 20_000);
 
@@ -362,6 +412,66 @@ export function validateProBackup(raw: unknown): { data: ProData } | string {
     returns,
     transfers: [],
     countSessions: [],
+    checks: arr(d.checks, (x, i) => ({
+      id: clampStr(x.id, 60) || `chk-${i}`,
+      number: clampStr(x.number, 20) || String(i + 1),
+      kind: x.kind === "paid" ? ("paid" as const) : ("received" as const),
+      amount: clampNum(x.amount),
+      checkNumber: clampStr(x.checkNumber, 30),
+      bankName: clampStr(x.bankName, 60),
+      issueDate: clampNum(x.issueDate, Date.now() + 86_400_000) || Date.now(),
+      dueDate: clampNum(x.dueDate, Date.now() + 3_650 * 86_400_000) || Date.now(),
+      partyName: clampStr(x.partyName, 200),
+      partyId: typeof x.partyId === "string" ? x.partyId : null,
+      accountId: typeof x.accountId === "string" ? x.accountId : null,
+      status: ["open", "cleared", "bounced", "canceled"].includes(String(x.status))
+        ? (x.status as "open" | "cleared" | "bounced" | "canceled")
+        : ("open" as const),
+      invoiceId: typeof x.invoiceId === "string" ? x.invoiceId : null,
+      purchaseId: typeof x.purchaseId === "string" ? x.purchaseId : null,
+      note: clampStr(x.note, 500),
+      clearedAt: typeof x.clearedAt === "number" ? x.clearedAt : null,
+      createdAt: clampNum(x.createdAt, Date.now() + 86_400_000) || Date.now(),
+    })),
+    installments: arr(d.installments, (x, i) => ({
+      id: clampStr(x.id, 60) || `inst-${i}`,
+      number: clampStr(x.number, 20) || String(i + 1),
+      invoiceId: clampStr(x.invoiceId, 60),
+      invoiceNumber: clampStr(x.invoiceNumber, 20),
+      customerId: typeof x.customerId === "string" ? x.customerId : null,
+      customerName: clampStr(x.customerName, 200),
+      total: clampNum(x.total),
+      count: clampNum(x.count, 360) || 2,
+      perAmount: clampNum(x.perAmount),
+      dueDates:
+        Array.isArray(x.dueDates) && x.dueDates.length <= 360
+          ? (x.dueDates.filter((v) => typeof v === "number") as number[])
+          : [],
+      paidAmount: clampNum(x.paidAmount),
+      status: x.status === "settled" ? ("settled" as const) : ("open" as const),
+      note: clampStr(x.note, 500),
+      createdAt: clampNum(x.createdAt, Date.now() + 86_400_000) || Date.now(),
+    })),
+    users: arr(d.users, (x, i) => ({
+      id: clampStr(x.id, 60) || `user-${i}`,
+      name: clampStr(x.name, 100) || `کاربر ${i + 1}`,
+      role: ["owner", "manager", "sales", "warehouse", "accountant", "custom"].includes(String(x.role))
+        ? (x.role as UserRow["role"])
+        : ("custom" as const),
+      pin: clampStr(x.pin, 6),
+      permissions: Array.isArray(x.permissions)
+        ? (x.permissions.filter((p) => typeof p === "string").slice(0, 20) as UserRow["permissions"])
+        : [],
+      active: clampBool(x.active, true),
+      createdAt: clampNum(x.createdAt, Date.now() + 86_400_000) || Date.now(),
+    })),
+    activityLog: arr(d.activityLog, (x, i) => ({
+      id: clampStr(x.id, 60) || `act-${i}`,
+      at: clampNum(x.at, Date.now() + 86_400_000) || Date.now(),
+      userName: clampStr(x.userName, 100) || "مدیر",
+      action: clampStr(x.action, 100) || "رویداد",
+      detail: clampStr(x.detail, 400),
+    })),
     accounts: arr(d.accounts, (x, i) => ({
       id: clampStr(x.id, 60) || `acc-${i}`,
       name: clampStr(x.name, 120) || `حساب ${i + 1}`,
@@ -380,8 +490,8 @@ export function validateProBackup(raw: unknown): { data: ProData } | string {
       amount: clampNum(x.amount),
       category: clampStr(x.category, 60) || "سایر",
       description: clampStr(x.description, 500),
-      refType: ["invoice", "purchase", "return"].includes(String(x.refType))
-        ? (x.refType as "invoice" | "purchase" | "return")
+      refType: ["invoice", "purchase", "return", "void", "check", "installment"].includes(String(x.refType))
+        ? (x.refType as "invoice" | "purchase" | "return" | "void" | "check" | "installment")
         : ("manual" as const),
       refId: clampStr(x.refId, 60),
       date: clampNum(x.date, Date.now() + 86_400_000) || Date.now(),
@@ -393,13 +503,13 @@ export function validateProBackup(raw: unknown): { data: ProData } | string {
       productName: clampStr(x.productName, 200),
       warehouseId: clampStr(x.warehouseId, 60) || "",
       warehouseName: clampStr(x.warehouseName, 120),
-      type: (typeof x.type === "string" && x.type in {initial:1,purchase_in:1,sale_out:1,return_in:1,return_out:1,transfer_out:1,transfer_in:1,manual_in:1,manual_out:1,adjust:1}
+      type: (typeof x.type === "string" && x.type in {initial:1,purchase_in:1,sale_out:1,return_in:1,return_out:1,transfer_out:1,transfer_in:1,manual_in:1,manual_out:1,void_in:1,void_out:1,adjust:1}
         ? x.type
         : "manual_in") as StockMovement["type"],
       qty: clampNum(x.qty, 99_999_999) || 1,
       signed: clampNum(x.signed, 99_999_999) === x.signed ? x.signed : 0,
       unitCost: clampNum(x.unitCost),
-      refType: ["invoice","purchase","return","transfer","adjust","manual","initial"].includes(String(x.refType))
+      refType: ["invoice","purchase","return","transfer","adjust","manual","void","initial"].includes(String(x.refType))
         ? (x.refType as StockMovement["refType"])
         : ("manual" as const),
       refId: clampStr(x.refId, 60),
@@ -655,6 +765,10 @@ export function mapMobileToPro(raw: MobileBackupRaw): { data: ProData; summary: 
     transactions: [],
     priceChanges,
     stockMovements,
+    checks: [],
+    installments: [],
+    users: [],
+    activityLog: [],
   };
 
   const summary = `مهاجرت انجام شد: ${faNum(products.length)} کالا، ${faNum(customers.length)} مشتری، ${faNum(

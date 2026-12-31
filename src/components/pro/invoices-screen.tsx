@@ -4,9 +4,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  Ban,
   ClipboardList,
   Coins,
   Eye,
+  FilePlus2,
   FileText,
   MoreVertical,
   Pencil,
@@ -336,7 +338,7 @@ function PaymentsDialog({
 
 /* ---------------- صفحه اصلی فاکتورها ---------------- */
 
-export function InvoicesScreen() {
+export function InvoicesScreen({ initialTab }: { initialTab?: DocType } = {}) {
   const invoices = useStore((s) => s.invoices);
   const customers = useStore((s) => s.customers);
   const warehouses = useStore((s) => s.warehouses);
@@ -347,7 +349,7 @@ export function InvoicesScreen() {
   const newInvoiceOpen = useStore((s) => s.newInvoiceOpen);
   const consumeNewInvoice = useStore((s) => s.consumeNewInvoice);
 
-  const [tab, setTab] = useState<DocType>("sale");
+  const [tab, setTab] = useState<DocType>(initialTab ?? "sale");
   const [search, setSearch] = useState("");
   const [stateFilter, setStateFilter] = useState<PayFilter>("all");
   const [customerFilter, setCustomerFilter] = useState<string>("all");
@@ -360,6 +362,13 @@ export function InvoicesScreen() {
   const [payOpen, setPayOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Invoice | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  /* ابطال سند و سند اصلاحی */
+  const voidInvoice = useStore((s) => s.voidInvoice);
+  const saveInvoiceStore = useStore((s) => s.saveInvoice);
+  const invoiceStart = useStore((s) => s.profile.invoiceStart);
+  const [voidTarget, setVoidTarget] = useState<Invoice | null>(null);
+  const [voidOpen, setVoidOpen] = useState(false);
+  const [voidReason, setVoidReason] = useState("");
 
   /* مصرف کلید میان‌بر «فاکتور جدید» از داشبورد/ناوبری */
   useEffect(() => {
@@ -454,6 +463,48 @@ export function InvoicesScreen() {
       });
     }
     setEditorOpen(true);
+  };
+
+  /** سند اصلاحی — نسخه جدید جانشین سند ابطال‌شده */
+  const handleCorrective = (inv: Invoice) => {
+    const saleInvoices = invoices.filter((i) => i.type === "sale");
+    const maxNum = saleInvoices.reduce((mx, i) => {
+      const v = parseInt(i.number, 10);
+      return Number.isNaN(v) ? mx : Math.max(mx, v);
+    }, 0);
+    const corrective: Invoice = {
+      ...inv,
+      id: crypto.randomUUID(),
+      number: String(Math.max(maxNum + 1, invoiceStart || 1)),
+      status: "active",
+      voidedAt: undefined,
+      voidReason: undefined,
+      correctsId: inv.id,
+      payments: [],
+      redeemedPoints: 0,
+      pointsValue: 0,
+      issueDate: Date.now(),
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      note: `${inv.note ? `${inv.note}\n` : ""}سند اصلاحی جایگزین فاکتور ${showNumber(inv.number)}`,
+    };
+    saveInvoiceStore(corrective);
+    setEditorInvoice(corrective);
+    setEditorOpen(true);
+    toast.success(`سند اصلاحی ${showNumber(corrective.number)} ساخته شد — پس از اصلاح ذخیره کنید`);
+  };
+
+  const handleVoidConfirm = () => {
+    if (!voidTarget) return;
+    const res = voidInvoice(voidTarget.id, voidReason);
+    if (res.ok) {
+      toast.success(`فاکتور ${showNumber(voidTarget.number)} ابطال شد — کالا و تراکنش‌ها معکوس شدند`);
+    } else {
+      toast.error(res.error ?? "ابطال ممکن نشد");
+    }
+    setVoidOpen(false);
+    setVoidTarget(null);
+    setVoidReason("");
   };
 
   const handleConvert = (inv: Invoice) => {
@@ -588,8 +639,22 @@ export function InvoicesScreen() {
                 const rem = remainingOf(inv);
                 const overdue = isSale && inv.dueDate !== null && inv.dueDate < todayStart && rem > 0;
                 return (
-                  <TableRow key={inv.id} className="transition-colors hover:bg-muted/40">
-                    <TableCell className="font-extrabold text-brand">{showNumber(inv.number)}</TableCell>
+                  <TableRow key={inv.id} className={cn("transition-colors hover:bg-muted/40", inv.status === "voided" && "opacity-55")}>
+                    <TableCell className="font-extrabold text-brand">
+                      <div className="flex items-center gap-1.5">
+                        {showNumber(inv.number)}
+                        {inv.status === "voided" && (
+                          <Badge variant="secondary" className="border border-destructive/30 bg-destructive/10 text-[10px] font-bold text-destructive">
+                            ابطال‌شده
+                          </Badge>
+                        )}
+                        {inv.correctsId && (
+                          <Badge variant="secondary" className="border border-brand/30 bg-tint text-[10px] font-bold text-brand">
+                            سند اصلاحی
+                          </Badge>
+                        )}
+                      </div>
+                    </TableCell>
                     <TableCell className="text-xs tabular-nums">{faDate(inv.issueDate)}</TableCell>
                     <TableCell>
                       <p className="max-w-40 truncate text-xs font-bold">
@@ -652,16 +717,18 @@ export function InvoicesScreen() {
                             <Eye className="h-4 w-4" />
                             مشاهده و چاپ
                           </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onClick={() => {
-                              setEditorInvoice(inv);
-                              setEditorOpen(true);
-                            }}
-                          >
-                            <Pencil className="h-4 w-4" />
-                            ویرایش
-                          </DropdownMenuItem>
-                          {inv.type === "sale" && (
+                          {inv.status !== "voided" && (
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setEditorInvoice(inv);
+                                setEditorOpen(true);
+                              }}
+                            >
+                              <Pencil className="h-4 w-4" />
+                              ویرایش
+                            </DropdownMenuItem>
+                          )}
+                          {inv.type === "sale" && inv.status !== "voided" && (
                             <DropdownMenuItem
                               onClick={() => {
                                 setPayInvoice(inv);
@@ -678,17 +745,46 @@ export function InvoicesScreen() {
                               تبدیل به فاکتور فروش
                             </DropdownMenuItem>
                           )}
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onClick={() => {
-                              setDeleteTarget(inv);
-                              setDeleteOpen(true);
-                            }}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                            حذف
-                          </DropdownMenuItem>
+                          {inv.type === "sale" && inv.status !== "voided" && (
+                            <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onClick={() => {
+                                  setVoidTarget(inv);
+                                  setVoidReason("");
+                                  setVoidOpen(true);
+                                }}
+                              >
+                                <Ban className="h-4 w-4" />
+                                ابطال سند…
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                          {inv.type === "sale" && inv.status === "voided" && (
+                            <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem onClick={() => handleCorrective(inv)}>
+                                <FilePlus2 className="h-4 w-4" />
+                                سند اصلاحی…
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                          {inv.type === "quotation" && (
+                            <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onClick={() => {
+                                  setDeleteTarget(inv);
+                                  setDeleteOpen(true);
+                                }}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                                حذف
+                              </DropdownMenuItem>
+                            </>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
@@ -716,18 +812,54 @@ export function InvoicesScreen() {
       {/* پرداخت‌ها */}
       <PaymentsDialog invoice={payInvoice} open={payOpen} onOpenChange={setPayOpen} />
 
-      {/* تأیید حذف */}
+      {/* تأیید حذف — فقط پیش‌فاکتور */}
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        title={`حذف فاکتور ${deleteTarget ? showNumber(deleteTarget.number) : ""}`}
-        message="با حذف فاکتور، گردش‌های انبار و تراکنش‌های صندوق آن نیز حذف می‌شود."
+        title={`حذف پیش‌فاکتور ${deleteTarget ? showNumber(deleteTarget.number) : ""}`}
+        message="پیش‌فاکتور حذف می‌شود؛ اسناد مالی حذف‌شدنی نیستند و از ابطال سند استفاده کنید."
         onConfirm={() => {
           if (!deleteTarget) return;
-          deleteInvoice(deleteTarget.id);
-          toast.success(`فاکتور ${showNumber(deleteTarget.number)} حذف شد`);
+          const res = deleteInvoice(deleteTarget.id);
+          if (res.ok) {
+            toast.success(`پیش‌فاکتور ${showNumber(deleteTarget.number)} حذف شد`);
+          } else {
+            toast.error(res.error ?? "حذف ممکن نشد");
+          }
         }}
       />
+
+      {/* دیالوگ ابطال سند */}
+      <Dialog open={voidOpen} onOpenChange={setVoidOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <Ban className="h-5 w-5" />
+              ابطال فاکتور {voidTarget ? showNumber(voidTarget.number) : ""}
+            </DialogTitle>
+            <DialogDescription>
+              با ابطال سند، کالاهای فاکتور به انبار برگشت می‌خورند و تراکنش‌های صندوق با سند معکوس لغو می‌شوند. خود سند با نشان «ابطال‌شده» بایگانی می‌ماند و حذف نمی‌شود؛ برای اصلاح، از گزینه «سند اصلاحی» روی سند ابطالی استفاده کنید.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="void-reason">دلیل ابطال</Label>
+            <Input
+              id="void-reason"
+              value={voidReason}
+              onChange={(e) => setVoidReason(e.target.value)}
+              placeholder="مثلاً: اشتباه در ثبت اقلام"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setVoidOpen(false)}>
+              انصراف
+            </Button>
+            <Button variant="destructive" onClick={handleVoidConfirm}>
+              ابطال سند
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -7,7 +7,9 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode 
 import {
   AlertTriangle,
   ArrowLeft,
+  Barcode,
   Coins,
+  FileUp,
   FolderTree,
   History,
   ImagePlus,
@@ -23,6 +25,8 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { BarcodeLabelsDialog } from "@/components/pro/barcode-labels-dialog";
+import { ImportDialog } from "@/components/pro/import-dialog";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -129,6 +133,9 @@ export function ProductsScreen() {
   const [catOpen, setCatOpen] = useState(false);
   const [historyProduct, setHistoryProduct] = useState<Product | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
+  /* برچسب بارکد و ورود از فایل */
+  const [labelsOpen, setLabelsOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   /* آمار کلی */
   const stats = useMemo(() => {
@@ -197,6 +204,14 @@ export function ProductsScreen() {
         icon={Package}
         actions={
           <>
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              <FileUp className="h-4 w-4" />
+              ورود از فایل
+            </Button>
+            <Button variant="outline" onClick={() => setLabelsOpen(true)}>
+              <Barcode className="h-4 w-4" />
+              برچسب بارکد
+            </Button>
             <Button variant="outline" onClick={() => setCatOpen(true)}>
               <FolderTree className="h-4 w-4" />
               دسته‌بندی‌ها
@@ -427,6 +442,16 @@ export function ProductsScreen() {
           }
         }}
       />
+
+      {/* چاپ برگه برچسب بارکد — کالاهای فیلترشده */}
+      <BarcodeLabelsDialog
+        open={labelsOpen}
+        onOpenChange={setLabelsOpen}
+        productIds={filtered.map((p) => p.id)}
+      />
+
+      {/* ورود کالاها از فایل اکسل/CSV */}
+      <ImportDialog open={importOpen} onOpenChange={setImportOpen} kind="products" />
     </div>
   );
 }

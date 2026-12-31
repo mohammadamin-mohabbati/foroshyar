@@ -90,3 +90,8 @@ scripts/set-signing-secrets.py
 # بسته‌های سنگین ویندوز — در مخزن کد نمی‌روند (در Release منتشر می‌شوند)
 public/download/ForoshYar.exe
 public/download/*.zip
+backup/
+
+# خروجی بیلد ویندوز و نصب‌کننده — فقط در Release منتشر می‌شوند
+/dist-desktop/
+desktop/*.exe

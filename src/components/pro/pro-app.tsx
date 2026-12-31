@@ -7,8 +7,11 @@ import {
   Award,
   BarChart3,
   Boxes,
+  ClipboardList,
   Download,
   FileText,
+  Info,
+  Landmark,
   LayoutDashboard,
   Moon,
   Package,
@@ -17,7 +20,9 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  ScanBarcode,
   Settings,
+  ShieldUser,
   ShoppingCart,
   Sun,
   Trash2,
@@ -37,7 +42,7 @@ import {
 } from "@/lib/pro/user-accounts";
 import { downloadProDataBackup } from "@/lib/pro/backup";
 import { SCREEN_LABEL, THEMES, type ScreenId } from "@/lib/pro/types";
-import { faDateLong, faNum, toFa } from "@/lib/persian";
+import { faDateLong, faNum, toFa, setCalendarMode } from "@/lib/persian";
 import { APP_VERSION } from "@/lib/version";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -90,42 +95,64 @@ import { AccountingScreen } from "./accounting-screen";
 import { ReportsScreen } from "./reports-screen";
 import { SettingsScreen } from "./settings-screen";
 import { OnboardingDialog } from "./onboarding";
+import { PosScreen } from "./pos-screen";
+import { ChecksScreen } from "./checks-screen";
+import { UsersScreen } from "./users-screen";
+import { AboutScreen } from "./about-screen";
+import { moduleEnabled, type ModuleId } from "@/lib/pro/types";
+import { useLang, useT, type TKey } from "@/lib/pro/i18n";
+import { downloadProBackup } from "@/lib/pro/backup";
 
-type NavItem = { id: ScreenId; label: string; icon: typeof LayoutDashboard };
+type NavItem = { id: ScreenId; label: string; icon: typeof LayoutDashboard; mod?: ModuleId };
+type NavSectionKey = "daily" | "warehouse" | "people" | "finance" | "data" | "system";
 
-const NAV: { section: string; items: NavItem[] }[] = [
+const NAV: { key: NavSectionKey; section: string; items: NavItem[] }[] = [
   {
+    key: "daily",
     section: "عملیات روزانه",
     items: [
       { id: "dashboard", label: SCREEN_LABEL.dashboard, icon: LayoutDashboard },
-      { id: "invoices", label: SCREEN_LABEL.invoices, icon: FileText },
-      { id: "purchases", label: SCREEN_LABEL.purchases, icon: ShoppingCart },
-      { id: "returns", label: SCREEN_LABEL.returns, icon: RotateCcw },
+      { id: "pos", label: SCREEN_LABEL.pos, icon: ScanBarcode, mod: "pos" },
+      { id: "invoices", label: SCREEN_LABEL.invoices, icon: FileText, mod: "invoices" },
+      { id: "quotations", label: SCREEN_LABEL.quotations, icon: ClipboardList, mod: "invoices" },
+      { id: "purchases", label: SCREEN_LABEL.purchases, icon: ShoppingCart, mod: "purchases" },
+      { id: "returns", label: SCREEN_LABEL.returns, icon: RotateCcw, mod: "invoices" },
     ],
   },
   {
+    key: "warehouse",
     section: "انبار",
-    items: [{ id: "warehouse", label: SCREEN_LABEL.warehouse, icon: Boxes }],
+    items: [{ id: "warehouse", label: SCREEN_LABEL.warehouse, icon: Boxes, mod: "warehouse" }],
   },
   {
+    key: "people",
     section: "افراد",
     items: [
-      { id: "customers", label: SCREEN_LABEL.customers, icon: Users },
-      { id: "club", label: SCREEN_LABEL.club, icon: Award },
-      { id: "suppliers", label: SCREEN_LABEL.suppliers, icon: Truck },
+      { id: "customers", label: SCREEN_LABEL.customers, icon: Users, mod: "customers" },
+      { id: "club", label: SCREEN_LABEL.club, icon: Award, mod: "club" },
+      { id: "suppliers", label: SCREEN_LABEL.suppliers, icon: Truck, mod: "suppliers" },
     ],
   },
   {
+    key: "finance",
     section: "مالی و تحلیل",
     items: [
-      { id: "accounting", label: SCREEN_LABEL.accounting, icon: Wallet },
-      { id: "reports", label: SCREEN_LABEL.reports, icon: BarChart3 },
+      { id: "accounting", label: SCREEN_LABEL.accounting, icon: Wallet, mod: "accounting" },
+      { id: "checks", label: SCREEN_LABEL.checks, icon: Landmark, mod: "checks" },
+      { id: "reports", label: SCREEN_LABEL.reports, icon: BarChart3, mod: "reports" },
     ],
   },
   {
+    key: "data",
     section: "پایگاه داده",
+    items: [{ id: "products", label: SCREEN_LABEL.products, icon: Package, mod: "products" }],
+  },
+  {
+    key: "system",
+    section: "سیستم",
     items: [
-      { id: "products", label: SCREEN_LABEL.products, icon: Package },
+      { id: "users", label: SCREEN_LABEL.users, icon: ShieldUser, mod: "users" },
+      { id: "about", label: SCREEN_LABEL.about, icon: Info },
       { id: "settings", label: SCREEN_LABEL.settings, icon: Settings },
     ],
   },
@@ -150,18 +177,30 @@ function useThemeApplier() {
 function NavList({ compact }: { compact?: boolean }) {
   const screen = useStore((s) => s.screen);
   const setScreen = useStore((s) => s.setScreen);
+  const modules = useStore((s) => s.profile.modules);
+  const lang = useLang();
+  const t = useT();
+  const groups = useMemo(
+    () =>
+      NAV.map((g) => ({
+        ...g,
+        items: g.items.filter((item) => !item.mod || moduleEnabled(modules, item.mod)),
+      })).filter((g) => g.items.length > 0),
+    [modules]
+  );
   return (
-    <nav aria-label="ناوبری اصلی" className="flex-1 space-y-4 overflow-y-auto scroll-thin px-3 py-4">
-      {NAV.map((group) => (
+    <nav aria-label="ناوبری اصلی" className="flex-1 space-y-4 overflow-y-auto scroll-thin px-3 py-4" dir={lang === "en" ? "ltr" : undefined}>
+      {groups.map((group) => (
         <div key={group.section}>
           {!compact && (
             <p className="mb-1.5 px-2.5 text-[10px] font-bold tracking-wide text-muted-foreground">
-              {group.section}
+              {lang === "en" ? t((`nav.${group.key}`) as TKey) : group.section}
             </p>
           )}
           <ul className="space-y-1">
             {group.items.map((item) => {
               const active = screen === item.id;
+              const label = lang === "en" ? t((`screen.${item.id}`) as TKey) : item.label;
               return (
                 <li key={item.id}>
                   <button
@@ -608,6 +647,51 @@ function CommandPalette() {
   );
 }
 
+/* بنر یادآور پشتیبان‌گیری دوره‌ای */
+function BackupReminderBanner() {
+  const profile = useStore((s) => s.profile);
+  const [dismissed, setDismissed] = useState(false);
+  if (!profile.autoBackupDays || profile.autoBackupDays <= 0) return null;
+  if (dismissed) return null;
+  const last = profile.lastBackupAt ?? 0;
+  const daysSince = Math.floor((Date.now() - last) / 86_400_000);
+  if (last > 0 && daysSince < profile.autoBackupDays) return null;
+  return (
+    <div className="mx-auto mt-4 flex w-full max-w-7xl items-center justify-between gap-3 rounded-xl border border-warning/40 bg-warning-soft px-4 py-2.5">
+      <p className="text-xs font-bold text-warning-strong">
+        {last === 0
+          ? "هنوز پشتیبانی از این حساب گرفته نشده است — از داده‌هایتان نسخه پشتیبان تهیه کنید."
+          : `آخرین پشتیبان ${faNum(daysSince)} روز پیش بوده است — پیشنهاد می‌شود پشتیبان جدید بگیرید.`}
+      </p>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-8 text-xs"
+          onClick={() => {
+            try {
+              downloadProBackup();
+            } catch {
+              toast.error("تهیه پشتیبان ممکن نشد");
+            }
+          }}
+        >
+          تهیه پشتیبان
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-8 text-xs text-muted-foreground"
+          onClick={() => setDismissed(true)}
+          aria-label="بستن یادآور پشتیبان"
+        >
+          بستن
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /* ورود اولیه — نام و کسب‌وکار (خودش gating را انجام می‌دهد) */
 
 export function ProApp() {
@@ -624,6 +708,14 @@ export function ProApp() {
   const setDark = useStore((s) => s.setDark);
   const dark = useStore((s) => s.profile.dark);
   const openNewInvoice = useStore((s) => s.openNewInvoice);
+  const lang = useLang();
+  const calendar = useStore((s) => s.profile.calendar);
+  /* زبان و جهت رابط — شمسی/میلادی در همان تابع faDate اعمال می‌شود */
+  useEffect(() => {
+    document.documentElement.dir = lang === "en" ? "ltr" : "rtl";
+    document.documentElement.lang = lang;
+    setCalendarMode(calendar);
+  }, [lang, calendar]);
 
   /* ساخت نخستین حساب کاری — بعد از آماده‌شدن هر دو حافظه */
   useEffect(() => {
@@ -658,8 +750,12 @@ export function ProApp() {
     switch (screen) {
       case "dashboard":
         return <DashboardScreen />;
+      case "pos":
+        return <PosScreen />;
       case "invoices":
         return <InvoicesScreen />;
+      case "quotations":
+        return <InvoicesScreen initialTab="quotation" />;
       case "purchases":
         return <PurchasesScreen />;
       case "suppliers":
@@ -676,8 +772,14 @@ export function ProApp() {
         return <ReturnsScreen />;
       case "accounting":
         return <AccountingScreen />;
+      case "checks":
+        return <ChecksScreen />;
       case "reports":
         return <ReportsScreen />;
+      case "users":
+        return <UsersScreen />;
+      case "about":
+        return <AboutScreen />;
       case "settings":
         return <SettingsScreen />;
       default:
@@ -780,6 +882,7 @@ export function ProApp() {
 
         {/* محتوای صفحه */}
         <main className="flex-1 overflow-y-auto scroll-thin">
+          <BackupReminderBanner />
           <div className="mx-auto w-full max-w-7xl p-4 md:p-6">{Screen}</div>
         </main>
 

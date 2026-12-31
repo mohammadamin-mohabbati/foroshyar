@@ -9,6 +9,7 @@ import {
   BookOpen,
   Coins,
   Copy,
+  FileUp,
   MapPin,
   MessageSquare,
   MoreVertical,
@@ -19,6 +20,7 @@ import {
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ImportDialog } from "@/components/pro/import-dialog";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -111,6 +113,7 @@ export function CustomersScreen() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<CustomerFilter>("all");
   const [formOpen, setFormOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<Customer | null>(null);
   const [cardCustomer, setCardCustomer] = useState<Customer | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Customer | null>(null);
@@ -156,10 +159,16 @@ export function CustomersScreen() {
         title="مشتریان"
         icon={Users}
         actions={
-          <Button onClick={openCreate}>
-            <Plus className="h-4 w-4" />
-            مشتری جدید
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              <FileUp className="h-4 w-4" />
+              ورود از فایل
+            </Button>
+            <Button onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              مشتری جدید
+            </Button>
+          </div>
         }
       />
 
@@ -363,6 +372,9 @@ export function CustomersScreen() {
           }
         }}
       />
+
+      {/* ورود مشتریان از فایل اکسل/CSV */}
+      <ImportDialog open={importOpen} onOpenChange={setImportOpen} kind="customers" />
     </div>
   );
 }

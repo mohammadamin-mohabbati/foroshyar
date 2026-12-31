@@ -1,0 +1,199 @@
+/* فروش‌یار ویندوز — فرآیند اصلی الکترون
+   استراتژی امن: سرو‌کردن خروجی استاتیک Next (پوشه out) روی سرور داخلی
+   127.0.0.1 با پورت تصادفی؛ بدون nodeIntegration و با contextIsolation */
+
+const { app, BrowserWindow, Menu, shell, protocol, session } = require("electron");
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const os = require("os");
+
+const APP_ID = "ir.foroshyar.desktop";
+const isDev = !app.isPackaged;
+
+let mainWindow = null;
+let server = null;
+let serverPort = 0;
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".webp": "image/webp",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+  ".ttf": "font/ttf",
+  ".otf": "font/otf",
+  ".map": "application/json",
+  ".txt": "text/plain; charset=utf-8",
+  ".md": "text/markdown; charset=utf-8",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".pdf": "application/pdf",
+};
+
+/** ریشه خروجی استاتیک — در بسته‌بندی داخل resources است */
+function staticRoot() {
+  if (isDev) {
+    const devOut = path.join(__dirname, "..", "out");
+    if (fs.existsSync(devOut)) return devOut;
+    const devNext = path.join(__dirname, "..");
+    return devNext;
+  }
+  /* out/ داخل asar بسته شده است؛ fs الکترون asar را شفاف می‌خواند */
+  return path.join(process.resourcesPath, "app.asar", "out");
+}
+
+/** نگاشت مسیر URL به فایل استاتیک (خروجی next export) */
+function resolveStatic(root, urlPath) {
+  let p;
+  try {
+    p = decodeURIComponent(urlPath.split("?")[0]);
+  } catch {
+    p = "/";
+  }
+  /* محافظت از path traversal */
+  const resolved = path.resolve(root, "." + p);
+  const rootResolved = path.resolve(root);
+  if (!resolved.startsWith(rootResolved + path.sep) && resolved !== rootResolved) {
+    return null;
+  }
+  const candidates = [];
+  if (p.endsWith("/")) candidates.push(path.join(resolved, "index.html"));
+  else {
+    candidates.push(resolved);
+    candidates.push(resolved + ".html");
+    candidates.push(path.join(resolved, "index.html"));
+  }
+  for (const c of candidates) {
+    try {
+      const st = fs.statSync(c);
+      if (st.isFile()) return c;
+    } catch {
+      /* بعدی */
+    }
+  }
+  return null;
+}
+
+function startServer() {
+  return new Promise((resolve) => {
+    const root = staticRoot();
+    server = http.createServer((req, res) => {
+      const file = resolveStatic(root, req.url || "/");
+      if (!file) {
+        res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end("404 — یافت نشد");
+        return;
+      }
+      const ext = path.extname(file).toLowerCase();
+      res.writeHead(200, {
+        "Content-Type": MIME[ext] || "application/octet-stream",
+        "Cache-Control": "no-store",
+      });
+      fs.createReadStream(file)
+        .on("error", () => {
+          res.destroy();
+        })
+        .pipe(res);
+    });
+    server.on("error", () => {
+      /* پورت تصادفی است؛ خطای نادر نادیده گرفته می‌شود */
+    });
+    server.listen(0, "127.0.0.1", () => {
+      serverPort = server.address().port;
+      resolve(serverPort);
+    });
+  });
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1024,
+    minHeight: 680,
+    show: false,
+    backgroundColor: "#f8faf8",
+    title: "فروش‌یار",
+    icon: path.join(__dirname, "build", "icon.ico"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      spellcheck: false,
+    },
+  });
+
+  mainWindow.setMenuBarVisibility(false);
+  mainWindow.loadURL(`http://127.0.0.1:${serverPort}/`);
+
+  mainWindow.once("ready-to-show", () => {
+    mainWindow.show();
+  });
+
+  /* کلید میان‌بر F12 برای DevTools فقط در توسعه */
+  if (isDev) {
+    mainWindow.webContents.on("before-input-event", (_e, input) => {
+      if (input.type === "keyDown" && input.key === "F12") {
+        mainWindow.webContents.toggleDevTools();
+      }
+    });
+  }
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/i.test(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+
+  mainWindow.webContents.on("did-fail-load", (_e, code, desc, url, isMain) => {
+    if (isMain) {
+      const { dialog } = require("electron");
+      dialog.showErrorBox(
+        "فروش‌یار",
+        `بارگذاری رابط کاربری ناموفق بود (کد ${code} — ${desc}).\nلطفاً برنامه را ببندید و دوباره اجرا کنید.`
+      );
+    }
+  });
+
+  mainWindow.on("closed", () => {
+    mainWindow = null;
+  });
+}
+
+/* قفل تک‌نمونه — فقط یک اجرای برنامه */
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+
+  app.setAppUserModelId(APP_ID);
+  Menu.setApplicationMenu(null);
+
+  app.whenReady().then(async () => {
+    await startServer();
+    createWindow();
+    app.on("activate", () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+
+  app.on("window-all-closed", () => {
+    if (server) server.close();
+    app.quit();
+  });
+}

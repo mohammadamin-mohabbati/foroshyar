@@ -84,6 +84,9 @@ const REF_LABEL: Record<TxRefType, string> = {
   purchase: "خرید",
   return: "مرجوعی",
   manual: "دستی",
+  void: "ابطال سند",
+  check: "چک",
+  installment: "قسط",
 };
 
 /* گردش‌های انبار — فیلد استور به‌صورت اختیاری خوانده می‌شود تا در همه حالت‌ها امن باشد */

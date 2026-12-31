@@ -12,7 +12,9 @@ export type DocType = "sale" | "quotation";
 
 export type ScreenId =
   | "dashboard"
+  | "pos"
   | "invoices"
+  | "quotations"
   | "purchases"
   | "suppliers"
   | "customers"
@@ -21,12 +23,17 @@ export type ScreenId =
   | "warehouse"
   | "returns"
   | "accounting"
+  | "checks"
   | "reports"
+  | "users"
+  | "about"
   | "settings";
 
 export const SCREEN_LABEL: Record<ScreenId, string> = {
   dashboard: "داشبورد مدیریتی",
+  pos: "فروش و صندوق",
   invoices: "فاکتورهای فروش",
+  quotations: "پیش‌فاکتورها",
   purchases: "خرید و فاکتور خرید",
   suppliers: "تأمین‌کنندگان",
   customers: "مشتریان",
@@ -35,7 +42,10 @@ export const SCREEN_LABEL: Record<ScreenId, string> = {
   warehouse: "انبارداری",
   returns: "مرجوعی‌ها",
   accounting: "حسابداری و صندوق",
+  checks: "چک‌ها و اقساط",
   reports: "گزارش‌ها",
+  users: "کاربران و دسترسی‌ها",
+  about: "درباره‌ما",
   settings: "تنظیمات",
 };
 
@@ -66,6 +76,15 @@ export interface Profile {
   dark: boolean;
   onboarded: boolean;
   lastBackupAt: number | null;
+  /* زبان رابط و تقویم */
+  lang: "fa" | "en";
+  calendar: "persian" | "gregorian";
+  /* باشگاه مشتریان — ارزش تخفیف هر امتیاز هنگام مصرف */
+  loyaltyPointValue: number;
+  /* یادآور پشتیبان‌گیری دوره‌ای (روز) — صفر = خاموش */
+  autoBackupDays: number;
+  /* وضعیت ماژول‌ها */
+  modules: Record<ModuleId, boolean>;
 }
 
 export const defaultProfile: Profile = {
@@ -95,6 +114,13 @@ export const defaultProfile: Profile = {
   dark: false,
   onboarded: false,
   lastBackupAt: null,
+  lang: "fa",
+  calendar: "persian",
+  loyaltyPointValue: 1000,
+  autoBackupDays: 3,
+  /* توجه: خالی — کلید غایب یعنی فعال (moduleEnabled)؛ ساخت کامل در defaultModules
+     برای جلوگیری از TDZ در ارزیابی ماژول انجام نمی‌شود */
+  modules: {} as Record<ModuleId, boolean>,
 };
 
 export const THEMES: { id: ThemeId; label: string; color: string; deep: string }[] = [
@@ -183,6 +209,8 @@ export type MovementType =
   | "transfer_in"
   | "manual_in"
   | "manual_out"
+  | "void_in"
+  | "void_out"
   | "adjust";
 
 export const MOVEMENT_LABEL: Record<MovementType, string> = {
@@ -195,6 +223,8 @@ export const MOVEMENT_LABEL: Record<MovementType, string> = {
   transfer_in: "انتقال (ورود)",
   manual_in: "ورود دستی",
   manual_out: "خروج دستی",
+  void_in: "برگشت انبار با ابطال سند",
+  void_out: "برداشت انبار با ابطال سند",
   adjust: "اصلاح موجودی",
 };
 
@@ -209,6 +239,8 @@ export const MOVEMENT_TONE: Record<MovementType, "in" | "out" | "neutral"> = {
   transfer_in: "in",
   manual_in: "in",
   manual_out: "out",
+  void_in: "in",
+  void_out: "out",
   adjust: "neutral",
 };
 
@@ -219,6 +251,7 @@ export type RefType =
   | "transfer"
   | "adjust"
   | "manual"
+  | "void"
   | "initial";
 
 export interface StockMovement {
@@ -290,6 +323,14 @@ export interface Invoice {
   note: string;
   createdAt: number;
   updatedAt: number;
+  /* ابطال سند و سند اصلاحی — به‌جای حذف قطعی */
+  status?: "active" | "voided";
+  voidedAt?: number;
+  voidReason?: string;
+  correctsId?: string; // شناسه سند اصلاحی جانشین
+  /* مصرف امتیاز باشگاه مشتریان در فاکتور */
+  redeemedPoints?: number; // تعداد امتیاز مصرف‌شده
+  pointsValue?: number; // ارزش ریالی تخفیف امتیاز
 }
 
 /* ---------------- خرید ---------------- */
@@ -324,6 +365,11 @@ export interface Purchase {
   updateCost: boolean; // به‌روزرسانی قیمت خرید کالاها
   createdAt: number;
   updatedAt: number;
+  /* ابطال سند خرید و سند اصلاحی */
+  status?: "active" | "voided";
+  voidedAt?: number;
+  voidReason?: string;
+  correctsId?: string;
 }
 
 /* ---------------- مرجوعی ---------------- */
@@ -369,6 +415,20 @@ export interface ReturnDoc {
   refundAmount: number;
   note: string;
   createdAt: number;
+  /* تعویض کالا — کالاهای تحویل‌شده به مشتری به‌جای وجه */
+  exchangeItems?: ExchangeItem[];
+  exchangeTotal?: number;
+  netSettlement?: number; // مثبت = عودت به مشتری، منفی = دریافت مابه‌التفاوت
+}
+
+export interface ExchangeItem {
+  id: string;
+  productId: string | null;
+  name: string;
+  qty: number;
+  unit: string;
+  unitPrice: number;
+  total: number;
 }
 
 /* ---------------- انتقال بین انبارها ---------------- */
@@ -430,7 +490,7 @@ export interface CashAccount {
 }
 
 export type TxType = "in" | "out";
-export type TxRefType = "invoice" | "purchase" | "return" | "manual";
+export type TxRefType = "invoice" | "purchase" | "return" | "manual" | "void" | "check" | "installment";
 
 export interface CashTransaction {
   id: string;
@@ -451,6 +511,175 @@ export const EXPENSE_CATEGORIES = [
 ];
 
 export const INCOME_CATEGORIES = ["سرمایه اولیه", "درآمد سایر", "سایر"];
+
+/* ---------------- چک‌ها ---------------- */
+
+export type CheckKind = "received" | "paid";
+export type CheckStatus = "open" | "cleared" | "bounced" | "canceled";
+
+export const CHECK_STATUS_LABEL: Record<CheckStatus, string> = {
+  open: "در جریان",
+  cleared: "وصول/پرداخت شده",
+  bounced: "برگشتی",
+  canceled: "لغو شده",
+};
+
+export interface CheckDoc {
+  id: string;
+  number: string;
+  kind: CheckKind; // received = چک دریافتی، paid = چک پرداختی
+  amount: number;
+  checkNumber: string;
+  bankName: string;
+  issueDate: number;
+  dueDate: number;
+  partyName: string; // صادرکننده (دریافتی) یا گیرنده (پرداختی)
+  partyId: string | null; // شناسه مشتری یا تأمین‌کننده
+  accountId: string | null; // حساب وصول/پرداخت
+  status: CheckStatus;
+  invoiceId: string | null;
+  purchaseId: string | null;
+  note: string;
+  clearedAt: number | null;
+  createdAt: number;
+}
+
+/* ---------------- اقساط ---------------- */
+
+export interface InstallmentPlan {
+  id: string;
+  number: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  customerId: string | null;
+  customerName: string;
+  total: number;
+  count: number;
+  perAmount: number;
+  dueDates: number[];
+  paidAmount: number;
+  status: "open" | "settled";
+  note: string;
+  createdAt: number;
+}
+
+/* ---------------- کاربران و دسترسی ---------------- */
+
+export type UserRole = "owner" | "manager" | "sales" | "warehouse" | "accountant" | "custom";
+
+export const ROLE_LABEL: Record<UserRole, string> = {
+  owner: "مدیر کل",
+  manager: "مدیر فروشگاه",
+  sales: "فروشنده",
+  warehouse: "انباردار",
+  accountant: "حسابدار",
+  custom: "کاربر سفارشی",
+};
+
+export type PermissionId =
+  | "products"
+  | "productDelete"
+  | "invoices"
+  | "invoiceVoid"
+  | "profitView"
+  | "purchases"
+  | "warehouse"
+  | "accounting"
+  | "checks"
+  | "reports"
+  | "customers"
+  | "users"
+  | "settings";
+
+export const PERMISSION_LABEL: Record<PermissionId, string> = {
+  products: "مدیریت کالاها",
+  productDelete: "حذف کالا",
+  invoices: "صدور و مشاهده فاکتور",
+  invoiceVoid: "ابطال فاکتور",
+  profitView: "مشاهده سود",
+  purchases: "خرید و تأمین‌کننده",
+  warehouse: "انبارداری",
+  accounting: "صندوق و حسابداری",
+  checks: "چک‌ها و اقساط",
+  reports: "گزارش‌ها",
+  customers: "مشتریان و باشگاه",
+  users: "مدیریت کاربران",
+  settings: "تنظیمات و پشتیبان‌گیری",
+};
+
+export interface UserRow {
+  id: string;
+  name: string;
+  role: UserRole;
+  pin: string; // رمز عددی ورود سریع
+  permissions: PermissionId[];
+  active: boolean;
+  createdAt: number;
+}
+
+export interface ActivityRow {
+  id: string;
+  at: number;
+  userName: string;
+  action: string;
+  detail: string;
+}
+
+/* ---------------- ماژول‌ها ---------------- */
+
+export type ModuleId =
+  | "pos"
+  | "invoices"
+  | "products"
+  | "warehouse"
+  | "barcode"
+  | "customers"
+  | "suppliers"
+  | "purchases"
+  | "accounting"
+  | "checks"
+  | "reports"
+  | "club"
+  | "users"
+  | "backup";
+
+export interface ModuleInfo {
+  id: ModuleId;
+  label: string;
+  desc: string;
+  version: string;
+  deps: ModuleId[];
+  core?: boolean; // ماژول پایه — غیرقابل غیرفعال‌سازی
+}
+
+export const MODULES: ModuleInfo[] = [
+  { id: "invoices", label: "فروش و فاکتورها", desc: "صدور فاکتور فروش و پیش‌فاکتور، چاپ و PDF", version: "1.3.0", deps: ["products", "customers"], core: true },
+  { id: "pos", label: "صندوق فروشگاهی", desc: "فروش سریع حضوری با اسکن بارکد و پرداخت ترکیبی", version: "1.3.0", deps: ["invoices"] },
+  { id: "products", label: "کالاها و خدمات", desc: "پایگاه کالا، دسته‌بندی، قیمت و موجودی", version: "1.3.0", deps: [], core: true },
+  { id: "warehouse", label: "انبار", desc: "چند انبار، گردش، انتقال و انبارگردانی", version: "1.3.0", deps: ["products"] },
+  { id: "barcode", label: "بارکدخوان و برچسب", desc: "جستجو با بارکد و چاپ برگه برچسب", version: "1.3.0", deps: ["products"] },
+  { id: "customers", label: "مشتریان", desc: "پرونده مشتری، مانده حساب و سوابق", version: "1.3.0", deps: [], core: true },
+  { id: "suppliers", label: "تأمین‌کنندگان", desc: "پرونده تأمین‌کننده و مانده بدهی", version: "1.3.0", deps: [] },
+  { id: "purchases", label: "خرید", desc: "فاکتور خرید و ورود خودکار به انبار", version: "1.3.0", deps: ["suppliers"] },
+  { id: "accounting", label: "حسابداری و صندوق", desc: "صندوق و بانک، درآمد و هزینه، دفتر روزنامه", version: "1.3.0", deps: [] },
+  { id: "checks", label: "چک و اقساط", desc: "چک دریافتی/پرداختی و برنامه اقساط فروش", version: "1.3.0", deps: ["accounting"] },
+  { id: "reports", label: "گزارش‌های پیشرفته", desc: "فروش، سود، گردش و عملکرد", version: "1.3.0", deps: ["invoices"] },
+  { id: "club", label: "باشگاه مشتریان", desc: "امتیاز خرید، سطح‌بندی و تخفیف امتیازی", version: "1.3.0", deps: ["customers"] },
+  { id: "users", label: "کاربران و دسترسی‌ها", desc: "نقش‌ها، مجوزها و گزارش فعالیت", version: "1.3.0", deps: [] },
+  { id: "backup", label: "پشتیبان‌گیری", desc: "پشتیبان کامل، بازیابی و یادآور دوره‌ای", version: "1.3.0", deps: [], core: true },
+];
+
+/** وضعیت پیش‌فرض ماژول‌ها — همه فعال */
+export function defaultModules(): Record<ModuleId, boolean> {
+  const out = {} as Record<ModuleId, boolean>;
+  for (const m of MODULES) out[m.id] = true;
+  return out;
+}
+
+export function moduleEnabled(modules: Record<ModuleId, boolean> | undefined, id: ModuleId): boolean {
+  if (!modules) return true;
+  return modules[id] !== false;
+}
 
 /* ---------------- آمار تغییرات قیمت ---------------- */
 

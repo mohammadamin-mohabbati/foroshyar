@@ -104,9 +104,9 @@ export function ReturnsScreen({
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-bold">
-                        مرجوعی {faNum(r.number)}
+                        مرجوعی {faNum(Number(r.number))}
                         <span className="mr-2 text-[11px] font-medium text-muted-foreground">
-                          از فاکتور {faNum(r.invoiceNumber)}
+                          از فاکتور {faNum(Number(r.invoiceNumber))}
                         </span>
                       </span>
                       <span className="mt-0.5 block text-[11px] text-muted-foreground">
@@ -201,7 +201,7 @@ export function ReturnsScreen({
           <AlertDialogHeader>
             <AlertDialogTitle>حذف سند مرجوعی</AlertDialogTitle>
             <AlertDialogDescription>
-              سند مرجوعی {deleting ? faNum(deleting.number) : ""} حذف شود؟
+              سند مرجوعی {deleting ? faNum(Number(deleting.number)) : ""} حذف شود؟
               {deleting?.restock
                 ? " کالاهای برگشتی از انبار کم می‌شوند (مطابق حذف سند)."
                 : ""}

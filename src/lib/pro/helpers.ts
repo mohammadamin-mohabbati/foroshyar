@@ -7,16 +7,18 @@ import { faMoney, faNum } from "@/lib/persian";
 import { jalaliMonthKey, FA_MONTHS, toJalali } from "./jalali";
 import type {
   CashTransaction,
+  CheckDoc,
   Customer,
+  InstallmentPlan,
   Invoice,
   InvoiceItem,
   PriceChange,
   Product,
+  Profile,
   Purchase,
   ReturnDoc,
   StockMovement,
   Supplier,
-  Profile,
   Currency,
 } from "./types";
 import { loyaltyLevelOf } from "./types";
@@ -29,6 +31,23 @@ export interface DocLike {
   taxEnabled: boolean;
   taxRate: number;
   shipping: number;
+  /** تخفیف امتیاز باشگاه — پیش از مالیات */
+  pointsValue?: number;
+}
+
+/** آیا سند فروش معتبر (غیر ابطالی) است؟ */
+export function isLiveSale(inv: Invoice): boolean {
+  return inv.type === "sale" && inv.status !== "voided";
+}
+
+/** فقط اسناد فروش معتبر — از همه آمارهای مالی استفاده می‌شود */
+export function liveSales(invoices: Invoice[]): Invoice[] {
+  return invoices.filter((i) => isLiveSale(i));
+}
+
+/** فقط اسناد خرید معتبر */
+export function livePurchases(purchases: Purchase[]): Purchase[] {
+  return purchases.filter((p) => p.status !== "voided");
 }
 
 export interface DocTotals {
@@ -36,6 +55,7 @@ export interface DocTotals {
   itemsDiscount: number; // جمع تخفیف اقلام
   subtotal: number; // پس از تخفیف اقلام
   invoiceDiscount: number; // تخفیف فاکتور
+  pointsDiscount: number; // تخفیف امتیاز باشگاه
   taxable: number;
   tax: number;
   shipping: number;
@@ -93,13 +113,19 @@ export function docTotals(doc: DocLike): DocTotals {
         ? Math.round((subtotal * Math.min(doc.discountValue, 100)) / 100)
         : Math.min(doc.discountValue, subtotal);
   }
-  const taxable = Math.max(0, subtotal - invoiceDiscount);
+  /* تخفیف امتیاز باشگاه — پس از تخفیف فاکتور و پیش از مالیات */
+  const baseAfterInvoiceDiscount = Math.max(0, subtotal - invoiceDiscount);
+  const pointsDiscount = Math.min(
+    Math.max(0, Math.round(doc.pointsValue ?? 0)),
+    baseAfterInvoiceDiscount
+  );
+  const taxable = Math.max(0, baseAfterInvoiceDiscount - pointsDiscount);
   const tax = doc.taxEnabled
     ? Math.round((taxable * Math.min(doc.taxRate, 100)) / 100)
     : 0;
   const shipping = Math.max(0, Math.round(doc.shipping || 0));
   const total = taxable + tax + shipping;
-  return { itemsGross, itemsDiscount, subtotal, invoiceDiscount, taxable, tax, shipping, total };
+  return { itemsGross, itemsDiscount, subtotal, invoiceDiscount, pointsDiscount, taxable, tax, shipping, total };
 }
 
 export function invoiceTotals(inv: DocLike): DocTotals {
@@ -223,7 +249,7 @@ export function customerStats(
     });
   }
   for (const inv of invoices) {
-    if (inv.type !== "sale" || !inv.customerId) continue;
+    if (!isLiveSale(inv) || !inv.customerId) continue;
     const st = map.get(inv.customerId);
     if (!st) continue;
     const t = invoiceTotals(inv).total;
@@ -241,9 +267,21 @@ export function customerStats(
     if (!st) continue;
     st.outstanding = Math.max(0, st.outstanding - r.refundAmount);
   }
+  /* امتیاز مصرف‌شده داخل فاکتورها — اسناد ابطالی امتیازشان برمی‌گردد */
+  const redeemedInInvoices = new Map<string, number>();
+  for (const inv of invoices) {
+    if (!isLiveSale(inv) || !inv.customerId || !inv.redeemedPoints) continue;
+    redeemedInInvoices.set(
+      inv.customerId,
+      (redeemedInInvoices.get(inv.customerId) ?? 0) + inv.redeemedPoints
+    );
+  }
   for (const st of map.values()) {
     st.points = Math.floor(st.totalPurchases / Math.max(1, profile.loyaltyPer));
-    st.availablePoints = Math.max(0, st.points - st.customer.redeemedPoints);
+    st.availablePoints = Math.max(
+      0,
+      st.points - st.customer.redeemedPoints - (redeemedInInvoices.get(st.customer.id) ?? 0)
+    );
     st.level = loyaltyLevelOf(st.invoiceCount);
     st.creditLimitExceeded =
       st.customer.creditLimit > 0 && st.outstanding > st.customer.creditLimit;
@@ -268,7 +306,7 @@ export function customerLedger(
 ): { entries: LedgerEntry[]; balance: number } {
   const raw: { date: number; kind: LedgerEntry["kind"]; label: string; amount: number; paid: number }[] = [];
   for (const inv of invoices) {
-    if (inv.type !== "sale" || inv.customerId !== customerId) continue;
+    if (!isLiveSale(inv) || inv.customerId !== customerId) continue;
     const t = invoiceTotals(inv).total;
     raw.push({
       date: inv.issueDate,
@@ -334,7 +372,7 @@ export function supplierStats(
     });
   }
   for (const p of purchases) {
-    if (!p.supplierId) continue;
+    if (!p.supplierId || p.status === "voided") continue;
     const st = map.get(p.supplierId);
     if (!st) continue;
     st.purchaseCount += 1;
@@ -365,7 +403,7 @@ export function totalCashBalance(transactions: CashTransaction[]): number {
 
 /** سود ناویژه یک فاکتور بر اساس قیمت خرید فعلی کالاها */
 export function invoiceProfit(inv: Invoice, products: Product[]): number {
-  if (inv.type !== "sale") return 0;
+  if (!isLiveSale(inv)) return 0;
   let profit = 0;
   for (const item of inv.items) {
     if (!item.productId) continue;
@@ -460,7 +498,7 @@ export function topProducts(
 ): TopProductRow[] {
   const map = new Map<string, TopProductRow>();
   for (const inv of invoices) {
-    if (inv.type !== "sale") continue;
+    if (!isLiveSale(inv)) continue;
     for (const item of inv.items) {
       if (!item.productId) continue;
       const row = map.get(item.productId) ?? {
@@ -490,7 +528,7 @@ export interface TopCustomerRow {
 export function topCustomers(invoices: Invoice[], n = 5): TopCustomerRow[] {
   const map = new Map<string, TopCustomerRow>();
   for (const inv of invoices) {
-    if (inv.type !== "sale") continue;
+    if (!isLiveSale(inv)) continue;
     const key = inv.customerId ?? "general";
     const name = inv.customerName?.trim() || "مشتری عمومی";
     const row = map.get(key) ?? { customerId: inv.customerId, name, count: 0, revenue: 0 };
@@ -507,12 +545,89 @@ export function taxCollected(invoices: Invoice[], from: number, to: number): num
   return invoices
     .filter(
       (i) =>
-        i.type === "sale" &&
+        isLiveSale(i) &&
         i.taxEnabled &&
         i.issueDate >= from &&
         i.issueDate <= to
     )
     .reduce((s, i) => s + invoiceTotals(i).tax, 0);
+}
+
+/* ---------------- یادآورها ---------------- */
+
+export interface ReminderRow {
+  id: string;
+  kind: "check" | "installment" | "debt" | "stock" | "backup";
+  tone: "danger" | "warning";
+  title: string;
+  detail: string;
+  dueAt: number | null;
+}
+
+/** یادآورهای فعال — سررسید چک، قسط، بدهی مشتری، کمبود موجودی */
+export function reminders(input: {
+  checks: CheckDoc[];
+  installments: InstallmentPlan[];
+  invoices: Invoice[];
+  products: Product[];
+  movements: StockMovement[];
+  profile: Profile;
+  now?: number;
+}): ReminderRow[] {
+  const now = input.now ?? Date.now();
+  const soon = 7 * 86_400_000;
+  const rows: ReminderRow[] = [];
+  for (const c of input.checks) {
+    if (c.status !== "open") continue;
+    const left = c.dueDate - now;
+    const kindFa = c.kind === "received" ? "دریافتی" : "پرداختی";
+    const detail = `چک ${faNum(Number(c.checkNumber) || 0)} بانک ${c.bankName} — ${c.partyName}`;
+    if (left < 0) {
+      rows.push({ id: `chk-${c.id}`, kind: "check", tone: "danger", title: `چک ${kindFa} سررسید گذشته است`, detail, dueAt: c.dueDate });
+    } else if (left <= soon) {
+      rows.push({ id: `chk-${c.id}`, kind: "check", tone: "warning", title: `سررسید چک ${kindFa} نزدیک است`, detail, dueAt: c.dueDate });
+    }
+  }
+  for (const p of input.installments) {
+    if (p.status !== "open") continue;
+    const paidCount = Math.min(p.count, Math.floor(p.paidAmount / Math.max(1, p.perAmount)));
+    const nextIdx = Math.min(p.count - 1, paidCount);
+    const due = p.dueDates[nextIdx];
+    if (!due) continue;
+    const left = due - now;
+    const detail = `قسط ${faNum(nextIdx + 1)} از ${faNum(p.count)} — فاکتور ${faNum(Number(p.invoiceNumber) || 0)} — ${p.customerName}`;
+    if (left < 0) {
+      rows.push({ id: `inst-${p.id}`, kind: "installment", tone: "danger", title: "قسط معوق", detail, dueAt: due });
+    } else if (left <= soon) {
+      rows.push({ id: `inst-${p.id}`, kind: "installment", tone: "warning", title: "موعد قسط نزدیک است", detail, dueAt: due });
+    }
+  }
+  for (const inv of input.invoices) {
+    if (!isLiveSale(inv)) continue;
+    const rem = remainingOf(inv);
+    if (rem <= 0 || !inv.dueDate) continue;
+    const left = inv.dueDate - now;
+    if (left < 0) {
+      rows.push({
+        id: `debt-${inv.id}`,
+        kind: "debt",
+        tone: "danger",
+        title: "بدهی سررسید گذشته",
+        detail: `فاکتور ${faNum(Number(inv.number) || 0)} — ${inv.customerName || "مشتری عمومی"}`,
+        dueAt: inv.dueDate,
+      });
+    }
+  }
+  for (const p of input.products) {
+    if (p.type !== "goods" || p.minStock <= 0) continue;
+    const stock = stockOf(p.id, null, input.movements);
+    if (stock <= 0) {
+      rows.push({ id: `stk-${p.id}`, kind: "stock", tone: "danger", title: "موجودی کالا تمام شده", detail: `${p.name} — موجودی صفر`, dueAt: null });
+    } else if (stock <= p.minStock) {
+      rows.push({ id: `stk-${p.id}`, kind: "stock", tone: "warning", title: "کمبود موجودی کالا", detail: `${p.name} — موجودی ${faNum(stock)} ${p.unit}`, dueAt: null });
+    }
+  }
+  return rows.sort((a, b) => (a.dueAt ?? 0) - (b.dueAt ?? 0));
 }
 
 /* ---------------- تغییرات قیمت ---------------- */

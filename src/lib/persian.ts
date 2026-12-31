@@ -36,25 +36,42 @@ export function parseNumInput(s: string): number {
   return isNaN(n) ? 0 : n;
 }
 
-/* ---------------- تاریخ شمسی ---------------- */
+/* ---------------- تاریخ شمسی/میلادی ---------------- */
+
+/* حالت تقویم فعال — از تنظیمات حساب کاری تنظیم می‌شود (پیش‌فرض: شمسی) */
+let calendarMode: "persian" | "gregorian" = "persian";
+
+export function setCalendarMode(mode: "persian" | "gregorian"): void {
+  calendarMode = mode === "gregorian" ? "gregorian" : "persian";
+}
+
+export function getCalendarMode(): "persian" | "gregorian" {
+  return calendarMode;
+}
 
 export function faDate(d: Date | string | number): string {
   const date = d instanceof Date ? d : new Date(d);
-  return new Intl.DateTimeFormat("fa-IR", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
+  return new Intl.DateTimeFormat(
+    calendarMode === "gregorian" ? "fa-IR-u-ca-gregory" : "fa-IR",
+    {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }
+  ).format(date);
 }
 
 export function faDateLong(d: Date | string | number): string {
   const date = d instanceof Date ? d : new Date(d);
-  return new Intl.DateTimeFormat("fa-IR", {
-    weekday: "long",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  }).format(date);
+  return new Intl.DateTimeFormat(
+    calendarMode === "gregorian" ? "fa-IR-u-ca-gregory" : "fa-IR",
+    {
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    }
+  ).format(date);
 }
 
 export function faTime(d: Date | string | number): string {

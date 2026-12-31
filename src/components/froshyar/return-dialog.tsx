@@ -124,7 +124,7 @@ export function ReturnDialog({
       note,
     });
     if (doc) {
-      toast.success(`مرجوعی ${faNum(doc.number)} ثبت شد${restock ? " — کالا به انبار برگشت" : ""}`);
+      toast.success(`مرجوعی ${faNum(Number(doc.number))} ثبت شد${restock ? " — کالا به انبار برگشت" : ""}`);
       onDone?.();
       onClose();
     } else {
@@ -138,7 +138,7 @@ export function ReturnDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <RotateCcw className="h-4 w-4 text-warning" />
-            ثبت مرجوعی — فاکتور {faNum(invoice.number)}
+            ثبت مرجوعی — فاکتور {faNum(Number(invoice.number))}
           </DialogTitle>
         </DialogHeader>
 

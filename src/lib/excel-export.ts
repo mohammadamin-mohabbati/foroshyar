@@ -13,6 +13,9 @@
    - کتابخانه با dynamic import بارگیری می‌شود (lazy) تا باندل اولیه سنگین نشود */
 
 import type { Cell, Worksheet } from "exceljs";
+import type ExcelJSNS from "exceljs";
+
+type ExcelWorkbook = ExcelJSNS.Workbook;
 
 import {
   invoiceTotals,
@@ -75,7 +78,7 @@ function styleCell(cell: Cell, s: CellStyle) {
   if (s.numFmt) cell.numFmt = s.numFmt;
 }
 
-const fBody = (bold = false, color = C.text): CellStyle["font"] => ({
+const fBody = (bold = false, color = C.text): NonNullable<CellStyle["font"]> => ({
   name: FONT,
   size: 10.5,
   bold,
@@ -180,7 +183,7 @@ function styleDataRow(ws: Worksheet, row: number, zebra: boolean) {
 /* ------------------------------------------------------------------ */
 /* شیت ۱ — فاکتورها                                                    */
 
-function buildInvoicesSheet(wb: ExcelJS.Workbook, d: ExcelData) {
+function buildInvoicesSheet(wb: ExcelWorkbook, d: ExcelData) {
   const ws = wb.addWorksheet("فاکتورها", {
     views: [{ rightToLeft: true, state: "frozen", ySplit: 5, showGridLines: false }],
     pageSetup: {
@@ -250,10 +253,10 @@ function buildInvoicesSheet(wb: ExcelJS.Workbook, d: ExcelData) {
 
     const row = ws.addRow([
       i + 1,
-      faNum(inv.number),
+      faNum(Number(inv.number)),
       faDate(inv.createdAt),
       inv.customerName || "مشتری عمومی",
-      inv.customerPhone ? faNum(inv.customerPhone) : "",
+      inv.customerPhone ? faNum(Number(inv.customerPhone)) : "",
       items,
       t.subtotal,
       t.discount,
@@ -331,7 +334,7 @@ function buildInvoicesSheet(wb: ExcelJS.Workbook, d: ExcelData) {
 /* ------------------------------------------------------------------ */
 /* شیت ۲ — باشگاه مشتریان                                              */
 
-function buildCustomersSheet(wb: ExcelJS.Workbook, d: ExcelData) {
+function buildCustomersSheet(wb: ExcelWorkbook, d: ExcelData) {
   const ws = wb.addWorksheet("باشگاه مشتریان", {
     views: [{ rightToLeft: true, state: "frozen", ySplit: 5, showGridLines: false }],
     pageSetup: {
@@ -405,9 +408,9 @@ function buildCustomersSheet(wb: ExcelJS.Workbook, d: ExcelData) {
     const row = ws.addRow([
       i + 1,
       name,
-      cust?.phone ? faNum(cust.phone) : "",
+      cust?.phone ? faNum(Number(cust.phone)) : "",
       cust?.address || "",
-      cust?.postalCode ? faNum(cust.postalCode) : "",
+      cust?.postalCode ? faNum(Number(cust.postalCode)) : "",
       displaySheba(cust?.sheba || ""),
       list.length,
       totalSum,
@@ -455,7 +458,7 @@ function buildCustomersSheet(wb: ExcelJS.Workbook, d: ExcelData) {
 /* ------------------------------------------------------------------ */
 /* شیت ۳ — انبارداری                                                   */
 
-function buildWarehouseSheet(wb: ExcelJS.Workbook, d: ExcelData) {
+function buildWarehouseSheet(wb: ExcelWorkbook, d: ExcelData) {
   const ws = wb.addWorksheet("انبارداری", {
     views: [{ rightToLeft: true, state: "frozen", ySplit: 5, showGridLines: false }],
     pageSetup: {

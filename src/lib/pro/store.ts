@@ -9,9 +9,13 @@ import {
   type CashAccount,
   type CashTransaction,
   type Category,
+  type CheckDoc,
+  type CheckStatus,
   type CountSession,
   type Customer,
+  type InstallmentPlan,
   type Invoice,
+  type ModuleId,
   type PriceChange,
   type Product,
   type Profile,
@@ -22,10 +26,14 @@ import {
   type Supplier,
   type ThemeId,
   type TransferDoc,
+  type UserRow,
   type Warehouse,
   defaultProfile,
+  defaultModules,
+  ROLE_LABEL,
 } from "./types";
 import { buildDemoData } from "./demo";
+import { remainingOf } from "./helpers";
 
 /* حافظه محلی ایمن — اگر دسترسی مسدود بود برنامه قفل نمی‌شود */
 const safeLocalStorage: StateStorage = {
@@ -68,6 +76,10 @@ export interface ProData {
   transactions: CashTransaction[];
   stockMovements: StockMovement[];
   priceChanges: PriceChange[];
+  checks: CheckDoc[];
+  installments: InstallmentPlan[];
+  users: UserRow[];
+  activityLog: { id: string; at: number; userName: string; action: string; detail: string }[];
 }
 
 export interface ProUi {
@@ -81,6 +93,7 @@ export interface ProUi {
 
 interface ProState extends ProData, ProUi {
   hydrated: boolean;
+  currentUserId: string | null;
   setHydrated: () => void;
   /* ناوبری */
   setScreen: (s: ScreenId) => void;
@@ -127,11 +140,15 @@ interface ProState extends ProData, ProUi {
   deleteStockMovement: (id: string) => { ok: boolean; error?: string };
   /* فاکتور فروش و پیش‌فاکتور */
   saveInvoice: (inv: Invoice) => void;
-  deleteInvoice: (id: string) => void;
+  deleteInvoice: (id: string) => { ok: boolean; error?: string };
   convertQuotation: (id: string) => Invoice | null;
+  /** ابطال مستند فاکتور فروش — برگشت انبار و لغو تراکنش‌ها با سند معکوس */
+  voidInvoice: (id: string, reason: string) => { ok: boolean; error?: string };
+  /** ابطال مستند فاکتور خرید */
+  voidPurchase: (id: string, reason: string) => { ok: boolean; error?: string };
   /* خرید */
   savePurchase: (p: Purchase) => void;
-  deletePurchase: (id: string) => void;
+  deletePurchase: (id: string) => { ok: boolean; error?: string };
   /* مرجوعی */
   addReturn: (r: {
     invoiceId: string;
@@ -140,6 +157,8 @@ interface ProState extends ProData, ProUi {
     restock: boolean;
     refundMethod: ReturnDoc["refundMethod"];
     note?: string;
+    /** تعویض کالا — کالاهای تحویل‌شده به مشتری */
+    exchangeItems?: { productId: string | null; name: string; qty: number; unit: string; unitPrice: number }[];
   }) => ReturnDoc | null;
   deleteReturn: (id: string) => void;
   /* انتقال بین انبارها */
@@ -162,6 +181,22 @@ interface ProState extends ProData, ProUi {
   addTransaction: (t: Omit<CashTransaction, "id" | "createdAt" | "refType" | "refId">) => void;
   updateTransaction: (id: string, patch: Partial<CashTransaction>) => { ok: boolean; error?: string };
   deleteTransaction: (id: string) => { ok: boolean; error?: string };
+  /* چک‌ها */
+  addCheck: (c: Omit<CheckDoc, "id" | "number" | "status" | "clearedAt" | "createdAt">) => CheckDoc;
+  setCheckStatus: (id: string, status: CheckStatus) => { ok: boolean; error?: string };
+  deleteCheck: (id: string) => { ok: boolean; error?: string };
+  /* اقساط */
+  createInstallmentPlan: (p: { invoiceId: string; count: number; firstDueDate: number; note?: string }) => { ok: boolean; error?: string; plan?: InstallmentPlan };
+  payInstallment: (planId: string, amount: number, accountId?: string | null) => { ok: boolean; error?: string };
+  deleteInstallmentPlan: (id: string) => { ok: boolean; error?: string };
+  /* کاربران و فعالیت */
+  addUser: (u: Omit<UserRow, "id" | "createdAt">) => { ok: boolean; error?: string; user?: UserRow };
+  updateUser: (id: string, patch: Partial<UserRow>) => void;
+  deleteUser: (id: string) => { ok: boolean; error?: string };
+  setCurrentUser: (id: string | null) => void;
+  logActivity: (action: string, detail?: string) => void;
+  /* ماژول‌ها */
+  setModuleEnabled: (id: ModuleId, enabled: boolean) => void;
   /* داده‌ها */
   restoreAll: (d: ProData) => void;
   loadAccount: (d: ProData | null) => void;
@@ -267,6 +302,18 @@ function syncPurchaseTx(state: ProData, p: Purchase, fresh: CashTransaction[]): 
   return out;
 }
 
+/** نام کاربر فعال برای ثبت فعالیت */
+function currentUserName(s: { users?: UserRow[]; currentUserId?: string | null }): string {
+  if (!s.users || s.users.length === 0) return "مدیر";
+  const u = s.currentUserId ? s.users.find((x) => x.id === s.currentUserId) : undefined;
+  return u?.name ?? s.users.find((x) => x.role === "owner")?.name ?? s.users[0].name;
+}
+
+/** ردیف فعالیت آماده برای ورود به گزارش فعالیت */
+function activityRow(s: { users?: UserRow[]; currentUserId?: string | null }, action: string, detail: string) {
+  return { id: uuid(), at: Date.now(), userName: currentUserName(s), action, detail };
+}
+
 const initialWarehouses: Warehouse[] = [
   { id: "wh-main", name: "انبار اصلی", note: "", isDefault: true, createdAt: Date.now() },
 ];
@@ -287,6 +334,10 @@ const defaultData: ProData = {
   transactions: [],
   stockMovements: [],
   priceChanges: [],
+  checks: [],
+  installments: [],
+  users: [],
+  activityLog: [],
 };
 
 /** داده‌ی خالی برای حساب کاری جدید — معرفی‌نامه برای تنظیمات جداگانه اجرا می‌شود */
@@ -308,6 +359,7 @@ export const useStore = create<ProState>()(
       newPurchaseOpen: false,
       commandOpen: false,
       hydrated: false,
+      currentUserId: null,
 
       setHydrated: () => set({ hydrated: true }),
 
@@ -579,12 +631,157 @@ export const useStore = create<ProState>()(
             transactions,
           };
         }),
-      deleteInvoice: (id) =>
-        set((s) => ({
-          invoices: s.invoices.filter((i) => i.id !== id),
-          stockMovements: s.stockMovements.filter((m) => !(m.refType === "invoice" && m.refId === id)),
-          transactions: s.transactions.filter((t) => !(t.refType === "invoice" && t.refId === id)),
-        })),
+      deleteInvoice: (id) => {
+        const s = get();
+        const inv = s.invoices.find((i) => i.id === id);
+        if (!inv) return { ok: false, error: "فاکتور یافت نشد" };
+        if (inv.type === "sale") {
+          return { ok: false, error: "فاکتور فروش از سیستم حذف نمی‌شود؛ از عملیات «ابطال سند» استفاده کنید" };
+        }
+        set((st) => ({
+          invoices: st.invoices.filter((i) => i.id !== id),
+          stockMovements: st.stockMovements.filter((m) => !(m.refType === "invoice" && m.refId === id)),
+          transactions: st.transactions.filter((t) => !(t.refType === "invoice" && t.refId === id)),
+        }));
+        return { ok: true };
+      },
+
+      /* ---------- ابطال سند فروش (به‌جای حذف) ---------- */
+      voidInvoice: (id, reason) => {
+        const s = get();
+        const inv = s.invoices.find((i) => i.id === id);
+        if (!inv) return { ok: false, error: "فاکتور یافت نشد" };
+        if (inv.type !== "sale") return { ok: false, error: "پیش‌فاکتور ابطال نمی‌شود؛ قابل حذف است" };
+        if (inv.status === "voided") return { ok: false, error: "این سند قبلاً ابطال شده است" };
+        if (inv.correctsId) return { ok: false, error: "سند اصلاحی جایگزین این سند شده است" };
+        if (s.returns.some((r) => r.invoiceId === id)) {
+          return { ok: false, error: "برای این فاکتور مرجوعی ثبت شده است؛ ابتدا مرجوعی را مدیریت کنید" };
+        }
+        if (s.installments.some((p) => p.invoiceId === id && p.status === "open")) {
+          return { ok: false, error: "برای این فاکتور برنامه اقساط جاری وجود دارد" };
+        }
+        if (s.checks.some((c) => c.invoiceId === id && (c.status === "open" || c.status === "cleared"))) {
+          return { ok: false, error: "این فاکتور چک در جریان یا وصول‌شده دارد؛ ابتدا چک‌ها را مدیریت کنید" };
+        }
+        const reasonText = (reason || "").trim() || "بدون ذکر دلیل";
+        const now = Date.now();
+        /* برگشت کالاهای خارج‌شده از انبار با گردش معکوس ابطال */
+        const movements: StockMovement[] = [];
+        for (const m of s.stockMovements) {
+          if (m.refType === "invoice" && m.refId === id && m.signed < 0) {
+            movements.push(
+              makeMovement({
+                productId: m.productId,
+                productName: m.productName,
+                warehouseId: m.warehouseId,
+                warehouseName: m.warehouseName,
+                type: "void_in",
+                qty: m.qty,
+                signed: Math.abs(m.signed),
+                unitCost: m.unitCost,
+                refType: "void",
+                refId: id,
+                refLabel: `ابطال فاکتور ${inv.number}`,
+                note: `برگشت کالا با ابطال سند — دلیل: ${reasonText}`,
+              })
+            );
+          }
+        }
+        /* لغو تراکنش‌های مالی فاکتور با سند معکوس */
+        const transactions: CashTransaction[] = [];
+        for (const t of s.transactions) {
+          if (t.refType === "invoice" && t.refId === id) {
+            transactions.push({
+              id: uuid(),
+              accountId: t.accountId,
+              type: t.type === "in" ? "out" : "in",
+              amount: t.amount,
+              category: "ابطال سند",
+              description: `لغو تراکنش فاکتور ${inv.number} — ${t.description}`,
+              refType: "void",
+              refId: id,
+              date: now,
+              createdAt: now,
+            });
+          }
+        }
+        set((st) => ({
+          invoices: st.invoices.map((i) =>
+            i.id === id ? { ...i, status: "voided" as const, voidedAt: now, voidReason: reasonText } : i
+          ),
+          stockMovements: [...movements, ...st.stockMovements],
+          transactions: [...transactions, ...st.transactions],
+          activityLog: [
+            activityRow(st, "ابطال فاکتور", `فاکتور ${inv.number} — دلیل: ${reasonText}`),
+            ...st.activityLog,
+          ].slice(0, 500),
+        }));
+        return { ok: true };
+      },
+
+      /* ---------- ابطال سند خرید ---------- */
+      voidPurchase: (id, reason) => {
+        const s = get();
+        const p = s.purchases.find((x) => x.id === id);
+        if (!p) return { ok: false, error: "فاکتور خرید یافت نشد" };
+        if (p.status === "voided") return { ok: false, error: "این سند قبلاً ابطال شده است" };
+        if (p.correctsId) return { ok: false, error: "سند اصلاحی جایگزین این سند شده است" };
+        if (s.checks.some((c) => c.purchaseId === id && (c.status === "open" || c.status === "cleared"))) {
+          return { ok: false, error: "این خرید چک در جریان یا وصول‌شده دارد؛ ابتدا چک‌ها را مدیریت کنید" };
+        }
+        const reasonText = (reason || "").trim() || "بدون ذکر دلیل";
+        const now = Date.now();
+        const movements: StockMovement[] = [];
+        for (const m of s.stockMovements) {
+          if (m.refType === "purchase" && m.refId === id && m.signed > 0) {
+            movements.push(
+              makeMovement({
+                productId: m.productId,
+                productName: m.productName,
+                warehouseId: m.warehouseId,
+                warehouseName: m.warehouseName,
+                type: "void_out",
+                qty: m.qty,
+                signed: -Math.abs(m.signed),
+                unitCost: 0,
+                refType: "void",
+                refId: id,
+                refLabel: `ابطال خرید ${p.number}`,
+                note: `برداشت کالا با ابطال سند خرید — دلیل: ${reasonText}`,
+              })
+            );
+          }
+        }
+        const transactions: CashTransaction[] = [];
+        for (const t of s.transactions) {
+          if (t.refType === "purchase" && t.refId === id) {
+            transactions.push({
+              id: uuid(),
+              accountId: t.accountId,
+              type: t.type === "out" ? "in" : "out",
+              amount: t.amount,
+              category: "ابطال سند",
+              description: `لغو تراکنش خرید ${p.number} — ${t.description}`,
+              refType: "void",
+              refId: id,
+              date: now,
+              createdAt: now,
+            });
+          }
+        }
+        set((st) => ({
+          purchases: st.purchases.map((x) =>
+            x.id === id ? { ...x, status: "voided" as const, voidedAt: now, voidReason: reasonText } : x
+          ),
+          stockMovements: [...movements, ...st.stockMovements],
+          transactions: [...transactions, ...st.transactions],
+          activityLog: [
+            activityRow(st, "ابطال خرید", `فاکتور خرید ${p.number} — دلیل: ${reasonText}`),
+            ...st.activityLog,
+          ].slice(0, 500),
+        }));
+        return { ok: true };
+      },
       convertQuotation: (id) => {
         const s = get();
         const q = s.invoices.find((i) => i.id === id && i.type === "quotation");
@@ -671,12 +868,20 @@ export const useStore = create<ProState>()(
             transactions,
           };
         }),
-      deletePurchase: (id) =>
-        set((s) => ({
-          purchases: s.purchases.filter((p) => p.id !== id),
-          stockMovements: s.stockMovements.filter((m) => !(m.refType === "purchase" && m.refId === id)),
-          transactions: s.transactions.filter((t) => !(t.refType === "purchase" && t.refId === id)),
-        })),
+      deletePurchase: (id) => {
+        const s = get();
+        const p = s.purchases.find((x) => x.id === id);
+        if (!p) return { ok: false, error: "فاکتور خرید یافت نشد" };
+        if (p.status !== "voided") {
+          return { ok: false, error: "فقط سند ابطالی حذف نهایی می‌شود؛ ابتدا سند را ابطال کنید" };
+        }
+        set((st) => ({
+          purchases: st.purchases.filter((x) => x.id !== id),
+          stockMovements: st.stockMovements.filter((m) => !(m.refType === "purchase" && m.refId === id)),
+          transactions: st.transactions.filter((t) => !(t.refType === "purchase" && t.refId === id)),
+        }));
+        return { ok: true };
+      },
 
       /* ---------- مرجوعی ---------- */
       addReturn: (r) => {
@@ -693,6 +898,19 @@ export const useStore = create<ProState>()(
           total: Math.round(it.qty * it.unitPrice),
         }));
         const total = items.reduce((sum, it) => sum + it.total, 0);
+        /* تعویض کالا — کالاهای جایگزین تحویل‌شده به مشتری */
+        const exchangeItems = (r.exchangeItems ?? []).map((it) => ({
+          id: uuid(),
+          productId: it.productId,
+          name: it.name,
+          qty: it.qty,
+          unit: it.unit,
+          unitPrice: it.unitPrice,
+          total: Math.round(it.qty * it.unitPrice),
+        }));
+        const exchangeTotal = exchangeItems.reduce((sum, it) => sum + it.total, 0);
+        const hasExchange = exchangeItems.length > 0;
+        const net = total - exchangeTotal; // مثبت = عودت به مشتری، منفی = دریافت مابه‌التفاوت
         const doc: ReturnDoc = {
           id: uuid(),
           number: nextNumber(s.returns.map((x) => x.number), 1),
@@ -706,9 +924,12 @@ export const useStore = create<ProState>()(
           reason: r.reason,
           restock: r.restock,
           refundMethod: r.refundMethod,
-          refundAmount: r.refundMethod === "credit" ? total : 0,
+          refundAmount: r.refundMethod === "credit" ? Math.max(net, 0) : 0,
           note: r.note ?? "",
           createdAt: Date.now(),
+          exchangeItems: hasExchange ? exchangeItems : undefined,
+          exchangeTotal: hasExchange ? exchangeTotal : undefined,
+          netSettlement: hasExchange ? net : undefined,
         };
         const wh = s.warehouses.find((w) => w.id === inv.warehouseId) ?? s.warehouses[0];
         const movements: StockMovement[] = [];
@@ -734,25 +955,73 @@ export const useStore = create<ProState>()(
             );
           }
         }
+        /* کالاهای تعویضی از انبار خارج می‌شوند */
+        for (const it of exchangeItems) {
+          if (!it.productId) continue;
+          const p = s.products.find((x) => x.id === it.productId);
+          if (!p || p.type !== "goods") continue;
+          movements.push(
+            makeMovement({
+              productId: p.id,
+              productName: p.name,
+              warehouseId: wh?.id ?? "",
+              warehouseName: wh?.name ?? "",
+              type: "sale_out",
+              qty: it.qty,
+              signed: -it.qty,
+              refType: "return",
+              refId: doc.id,
+              refLabel: `تعویض کالا ${doc.number}`,
+              note: "خروج کالای جایگزین در تعویض کالا",
+            })
+          );
+        }
         const transactions = [...s.transactions];
         if (r.refundMethod !== "credit" && s.accounts.length > 0) {
-          transactions.unshift({
-            id: uuid(),
-            accountId: s.accounts[0].id,
-            type: "out",
-            amount: total,
-            category: "مرجوعی",
-            description: `عودت وجه مرجوعی ${doc.number} بابت فاکتور ${inv.number}`,
-            refType: "return",
-            refId: doc.id,
-            date: Date.now(),
-            createdAt: Date.now(),
-          });
+          if (net > 0) {
+            transactions.unshift({
+              id: uuid(),
+              accountId: s.accounts[0].id,
+              type: "out",
+              amount: net,
+              category: "مرجوعی",
+              description: hasExchange
+                ? `عودت مابه‌التفاوت تعویض کالا ${doc.number} بابت فاکتور ${inv.number}`
+                : `عودت وجه مرجوعی ${doc.number} بابت فاکتور ${inv.number}`,
+              refType: "return",
+              refId: doc.id,
+              date: Date.now(),
+              createdAt: Date.now(),
+            });
+          } else if (net < 0) {
+            transactions.unshift({
+              id: uuid(),
+              accountId: s.accounts[0].id,
+              type: "in",
+              amount: Math.abs(net),
+              category: "فروش",
+              description: `دریافت مابه‌التفاوت تعویض کالا ${doc.number} بابت فاکتور ${inv.number}`,
+              refType: "return",
+              refId: doc.id,
+              date: Date.now(),
+              createdAt: Date.now(),
+            });
+          }
         }
         set((st) => ({
           returns: [doc, ...st.returns],
           stockMovements: [...movements, ...st.stockMovements],
           transactions,
+          activityLog: [
+            activityRow(
+              st,
+              hasExchange ? "تعویض کالا" : "ثبت مرجوعی",
+              hasExchange
+                ? `مرجوعی ${doc.number} بابت فاکتور ${inv.number} — عودت خالص: ${Math.abs(net).toLocaleString("fa-IR")} تومان`
+                : `مرجوعی ${doc.number} بابت فاکتور ${inv.number}`
+            ),
+            ...st.activityLog,
+          ].slice(0, 500),
         }));
         return doc;
       },
@@ -959,6 +1228,220 @@ export const useStore = create<ProState>()(
         return { ok: true };
       },
 
+      /* ---------- چک‌ها ---------- */
+      addCheck: (c) => {
+        const s = get();
+        const doc: CheckDoc = {
+          ...c,
+          id: uuid(),
+          number: nextNumber(s.checks.map((x) => x.number), 1),
+          status: "open",
+          clearedAt: null,
+          createdAt: Date.now(),
+        };
+        set((st) => ({
+          checks: [doc, ...st.checks],
+          activityLog: [
+            activityRow(st, c.kind === "received" ? "ثبت چک دریافتی" : "ثبت چک پرداختی", `چک ${doc.checkNumber} ${doc.bankName} به مبلغ ${doc.amount.toLocaleString("fa-IR")}`),
+            ...st.activityLog,
+          ].slice(0, 500),
+        }));
+        return doc;
+      },
+      setCheckStatus: (id, status) => {
+        const s = get();
+        const c = s.checks.find((x) => x.id === id);
+        if (!c) return { ok: false, error: "چک یافت نشد" };
+        if (c.status === status) return { ok: true };
+        if (status === "canceled" && c.status !== "open") {
+          return { ok: false, error: "فقط چک در جریان قابل لغو است" };
+        }
+        const now = Date.now();
+        let transactions = s.transactions;
+        if (status === "cleared") {
+          const acc = c.accountId && s.accounts.some((a) => a.id === c.accountId) ? c.accountId : s.accounts[0]?.id ?? null;
+          if (!acc) return { ok: false, error: "ابتدا در صفحه حسابداری یک حساب صندوق یا بانک بسازید" };
+          transactions = [
+            {
+              id: uuid(),
+              accountId: acc,
+              type: c.kind === "received" ? "in" : "out",
+              amount: Math.round(c.amount),
+              category: c.kind === "received" ? "وصول چک" : "پرداخت چک",
+              description: `${c.kind === "received" ? "وصول" : "پرداخت"} چک شماره ${c.checkNumber} بانک ${c.bankName} — ${c.partyName}`,
+              refType: "check",
+              refId: c.id,
+              date: now,
+              createdAt: now,
+            },
+            ...s.transactions,
+          ];
+        }
+        set((st) => ({
+          checks: st.checks.map((x) =>
+            x.id === id ? { ...x, status, clearedAt: status === "cleared" ? now : x.clearedAt } : x
+          ),
+          transactions,
+          activityLog: [
+            activityRow(st, status === "cleared" ? "وصول/پرداخت چک" : status === "bounced" ? "ثبت برگشت چک" : "لغو چک", `چک ${c.checkNumber} بانک ${c.bankName} — ${c.partyName}`),
+            ...st.activityLog,
+          ].slice(0, 500),
+        }));
+        return { ok: true };
+      },
+      deleteCheck: (id) => {
+        const s = get();
+        const c = s.checks.find((x) => x.id === id);
+        if (!c) return { ok: false, error: "چک یافت نشد" };
+        if (c.status === "cleared" || c.status === "bounced") {
+          return { ok: false, error: "چک وصول‌شده یا برگشتی سند مالی دارد و حذف نمی‌شود" };
+        }
+        set((st) => ({
+          checks: st.checks.filter((x) => x.id !== id),
+          transactions: st.transactions.filter((t) => !(t.refType === "check" && t.refId === id)),
+        }));
+        return { ok: true };
+      },
+
+      /* ---------- اقساط ---------- */
+      createInstallmentPlan: (p) => {
+        const s = get();
+        const inv = s.invoices.find((i) => i.id === p.invoiceId);
+        if (!inv || inv.type !== "sale" || inv.status === "voided") {
+          return { ok: false, error: "فاکتور فروش معتبر یافت نشد" };
+        }
+        if (s.installments.some((x) => x.invoiceId === p.invoiceId)) {
+          return { ok: false, error: "برای این فاکتور قبلاً برنامه اقساط ثبت شده است" };
+        }
+        const total = Math.round(remainingOf(inv));
+        if (total <= 0) return { ok: false, error: "این فاکتور مانده بدهی ندارد" };
+        const count = Math.max(2, Math.round(p.count));
+        const perAmount = Math.ceil(total / count);
+        const day = 86400000;
+        const dueDates = Array.from({ length: count }, (_, k) => p.firstDueDate + k * 30 * day);
+        const plan: InstallmentPlan = {
+          id: uuid(),
+          number: nextNumber(s.installments.map((x) => x.number), 1),
+          invoiceId: inv.id,
+          invoiceNumber: inv.number,
+          customerId: inv.customerId,
+          customerName: inv.customerName,
+          total,
+          count,
+          perAmount,
+          dueDates,
+          paidAmount: 0,
+          status: "open",
+          note: p.note ?? "",
+          createdAt: Date.now(),
+        };
+        set((st) => ({
+          installments: [plan, ...st.installments],
+          activityLog: [
+            activityRow(st, "تعریف برنامه اقساط", `فاکتور ${inv.number} در ${count} قسط ${perAmount.toLocaleString("fa-IR")} تومانی`),
+            ...st.activityLog,
+          ].slice(0, 500),
+        }));
+        return { ok: true, plan };
+      },
+      payInstallment: (planId, amount, accountId) => {
+        const s = get();
+        const plan = s.installments.find((x) => x.id === planId);
+        if (!plan) return { ok: false, error: "برنامه اقساط یافت نشد" };
+        if (plan.status === "settled") return { ok: false, error: "این برنامه تسویه شده است" };
+        const amt = Math.round(amount);
+        if (amt <= 0) return { ok: false, error: "مبلغ پرداخت باید بزرگ‌تر از صفر باشد" };
+        const acc = accountId && s.accounts.some((a) => a.id === accountId) ? accountId : s.accounts[0]?.id ?? null;
+        if (!acc) return { ok: false, error: "ابتدا در صفحه حسابداری یک حساب صندوق یا بانک بسازید" };
+        const now = Date.now();
+        const paidAmount = Math.min(plan.total, plan.paidAmount + amt);
+        set((st) => ({
+          installments: st.installments.map((x) =>
+            x.id === planId
+              ? { ...x, paidAmount, status: paidAmount >= x.total ? ("settled" as const) : ("open" as const) }
+              : x
+          ),
+          transactions: [
+            {
+              id: uuid(),
+              accountId: acc,
+              type: "in" as const,
+              amount: amt,
+              category: "قسط",
+              description: `دریافت قسط بابت فاکتور ${plan.invoiceNumber} (برنامه ${plan.number})`,
+              refType: "installment",
+              refId: plan.id,
+              date: now,
+              createdAt: now,
+            },
+            ...st.transactions,
+          ],
+          activityLog: [
+            activityRow(st, "دریافت قسط", `فاکتور ${plan.invoiceNumber} به مبلغ ${amt.toLocaleString("fa-IR")} تومان`),
+            ...st.activityLog,
+          ].slice(0, 500),
+        }));
+        return { ok: true };
+      },
+      deleteInstallmentPlan: (id) => {
+        const s = get();
+        const plan = s.installments.find((x) => x.id === id);
+        if (!plan) return { ok: false, error: "برنامه یافت نشد" };
+        if (plan.paidAmount > 0) {
+          return { ok: false, error: "برنامه دارای پرداخت ثبت‌شده است و حذف نمی‌شود" };
+        }
+        set((st) => ({ installments: st.installments.filter((x) => x.id !== id) }));
+        return { ok: true };
+      },
+
+      /* ---------- کاربران و فعالیت ---------- */
+      addUser: (u) => {
+        const s = get();
+        if (s.users.length >= 20) return { ok: false, error: "سقف تعداد کاربران پر است" };
+        const name = (u.name || "").trim();
+        if (!name) return { ok: false, error: "نام کاربر الزامی است" };
+        const pin = (u.pin || "").trim();
+        if (!/^\d{4,6}$/.test(pin)) return { ok: false, error: "رمز باید ۴ تا ۶ رقم عددی باشد" };
+        if (s.users.some((x) => x.pin === pin)) return { ok: false, error: "این رمز قبلاً برای کاربر دیگری ثبت شده است" };
+        const user: UserRow = { ...u, name, id: uuid(), createdAt: Date.now() };
+        set((st) => ({
+          users: [...st.users, user],
+          activityLog: [activityRow(st, "ایجاد کاربر", `${name} (${ROLE_LABEL[user.role]})`), ...st.activityLog].slice(0, 500),
+        }));
+        return { ok: true, user };
+      },
+      updateUser: (id, patch) =>
+        set((s) => ({ users: s.users.map((x) => (x.id === id ? { ...x, ...patch } : x)) })),
+      deleteUser: (id) => {
+        const s = get();
+        const u = s.users.find((x) => x.id === id);
+        if (!u) return { ok: false, error: "کاربر یافت نشد" };
+        if (u.role === "owner" && s.users.filter((x) => x.role === "owner" && x.active).length <= 1) {
+          return { ok: false, error: "حداقل یک مدیر کل فعال باید باقی بماند" };
+        }
+        set((st) => ({
+          users: st.users.filter((x) => x.id !== id),
+          currentUserId: st.currentUserId === id ? null : st.currentUserId,
+          activityLog: [activityRow(st, "حذف کاربر", u.name), ...st.activityLog].slice(0, 500),
+        }));
+        return { ok: true };
+      },
+      setCurrentUser: (id) => set(() => ({ currentUserId: id })),
+      logActivity: (action, detail = "") =>
+        set((s) => ({
+          activityLog: [activityRow(s, action, detail), ...s.activityLog].slice(0, 500),
+        })),
+
+      /* ---------- ماژول‌ها ---------- */
+      setModuleEnabled: (id, enabled) =>
+        set((s) => ({
+          profile: { ...s.profile, modules: { ...s.profile.modules, [id]: enabled } },
+          activityLog: [
+            activityRow(s, enabled ? "فعال‌سازی ماژول" : "غیرفعال‌سازی ماژول", id),
+            ...s.activityLog,
+          ].slice(0, 500),
+        })),
+
       /* ---------- داده‌ها ---------- */
       restoreAll: (d) =>
         set(() => ({
@@ -977,6 +1460,10 @@ export const useStore = create<ProState>()(
           transactions: d.transactions,
           stockMovements: d.stockMovements,
           priceChanges: d.priceChanges,
+          checks: d.checks ?? [],
+          installments: d.installments ?? [],
+          users: d.users ?? [],
+          activityLog: d.activityLog ?? [],
         })),
       /** جابه‌جایی حساب کاری — کل داده‌ها با حساب مقصد جایگزین می‌شود؛ بدون داده یعنی حساب خالی */
       loadAccount: (d) =>
@@ -998,6 +1485,10 @@ export const useStore = create<ProState>()(
                 transactions: d.transactions,
                 stockMovements: d.stockMovements,
                 priceChanges: d.priceChanges,
+                checks: d.checks ?? [],
+                installments: d.installments ?? [],
+                users: d.users ?? [],
+                activityLog: d.activityLog ?? [],
               }
             : emptyProData()),
           screen: "dashboard",
@@ -1005,6 +1496,7 @@ export const useStore = create<ProState>()(
           newInvoiceOpen: false,
           newPurchaseOpen: false,
           commandOpen: false,
+          currentUserId: null,
         })),
       loadDemoData: (patch) => set(() => ({ ...buildDemoData(patch ?? {}) })),
       resetAll: () =>
@@ -1015,8 +1507,23 @@ export const useStore = create<ProState>()(
     }),
     {
       name: "froshyar-pro-v1",
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => safeLocalStorage),
+      migrate: (persisted) => {
+        const d = (persisted ?? {}) as Partial<ProData> & { currentUserId?: string | null };
+        return {
+          ...d,
+          profile: {
+            ...defaultProfile,
+            ...(d.profile ?? {}),
+            modules: { ...defaultModules(), ...(d.profile?.modules ?? {}) },
+          },
+          checks: d.checks ?? [],
+          installments: d.installments ?? [],
+          users: d.users ?? [],
+          activityLog: d.activityLog ?? [],
+        } as ProState;
+      },
       partialize: (s) => ({
         profile: s.profile,
         categories: s.categories,
@@ -1033,6 +1540,11 @@ export const useStore = create<ProState>()(
         transactions: s.transactions,
         stockMovements: s.stockMovements,
         priceChanges: s.priceChanges,
+        checks: s.checks,
+        installments: s.installments,
+        users: s.users,
+        activityLog: s.activityLog,
+        currentUserId: s.currentUserId,
       }),
       onRehydrateStorage: () => (state) => {
         state?.setHydrated();

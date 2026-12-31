@@ -366,7 +366,7 @@ function RecentCard({ inv, onOpen }: { inv: Invoice; onOpen: () => void }) {
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-bold">
-          فاکتور #{inv.number ? faNum(inv.number) : "—"}
+          فاکتور #{inv.number ? faNum(Number(inv.number)) : "—"}
         </span>
         <span className="mt-0.5 flex items-center gap-2 text-[11px] text-muted-foreground">
           <span className="truncate">{inv.customerName || "مشتری عمومی"}</span>

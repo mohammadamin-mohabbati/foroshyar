@@ -68,6 +68,10 @@ function currentSnapshot(): ProData {
     transactions: [...s.transactions],
     stockMovements: [...s.stockMovements],
     priceChanges: [...s.priceChanges],
+    checks: [...s.checks],
+    installments: [...s.installments],
+    users: [...s.users],
+    activityLog: [...s.activityLog],
   };
 }
 

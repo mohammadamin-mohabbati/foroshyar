@@ -670,7 +670,7 @@ const transactions: CashTransaction[] = [];
 let txSeq = 0;
 const addTx = (t: Omit<CashTransaction, "id" | "createdAt">) => {
   txSeq += 1;
-  transactions.push({ id: `tx-${txSeq}`, ...t });
+  transactions.push({ id: `tx-${txSeq}`, createdAt: Date.now(), ...t });
 };
 
 /* سرمایه اولیه */
@@ -771,5 +771,79 @@ export function buildDemoData(patch: Partial<Profile> = {}): ProData {
     transactions,
     stockMovements,
     priceChanges,
+    checks: [
+      {
+        id: "chk-demo-1",
+        number: "1",
+        kind: "received",
+        amount: 2500000,
+        checkNumber: "۱۰۲۳۴۵",
+        bankName: "بانک ملت",
+        issueDate: Date.now() - 5 * 86400000,
+        dueDate: Date.now() + 20 * 86400000,
+        partyName: customers[0]?.name ?? "مشتری نمونه",
+        partyId: customers[0]?.id ?? null,
+        accountId: accounts[0]?.id ?? null,
+        status: "open",
+        invoiceId: invoices[0]?.id ?? null,
+        purchaseId: null,
+        note: "چک دریافتی بابت فاکتور نمونه",
+        clearedAt: null,
+        createdAt: Date.now() - 5 * 86400000,
+      },
+      {
+        id: "chk-demo-2",
+        number: "2",
+        kind: "paid",
+        amount: 4800000,
+        checkNumber: "۷۶۵۴۳۲",
+        bankName: "بانک صادرات",
+        issueDate: Date.now() - 10 * 86400000,
+        dueDate: Date.now() + 12 * 86400000,
+        partyName: suppliers[0]?.name ?? "تأمین‌کننده نمونه",
+        partyId: suppliers[0]?.id ?? null,
+        accountId: accounts[0]?.id ?? null,
+        status: "open",
+        invoiceId: null,
+        purchaseId: purchases[0]?.id ?? null,
+        note: "چک پرداختی به تأمین‌کننده",
+        clearedAt: null,
+        createdAt: Date.now() - 10 * 86400000,
+      },
+    ],
+    installments: invoices[0]
+      ? [
+          {
+            id: "inst-demo-1",
+            number: "1",
+            invoiceId: invoices[0].id,
+            invoiceNumber: invoices[0].number,
+            customerId: invoices[0].customerId,
+            customerName: invoices[0].customerName,
+            total: 6000000,
+            count: 3,
+            perAmount: 2000000,
+            dueDates: [Date.now() + 10 * 86400000, Date.now() + 40 * 86400000, Date.now() + 70 * 86400000],
+            paidAmount: 0,
+            status: "open" as const,
+            note: "توافق اقساط سه‌ماهه",
+            createdAt: Date.now() - 86400000,
+          },
+        ]
+      : [],
+    users: [
+      {
+        id: "user-demo-owner",
+        name: profile.name || "مدیر فروشگاه",
+        role: "owner" as const,
+        pin: "1234",
+        permissions: ["products", "productDelete", "invoices", "invoiceVoid", "profitView", "purchases", "warehouse", "accounting", "checks", "reports", "customers", "users", "settings"],
+        active: true,
+        createdAt: Date.now(),
+      },
+    ],
+    activityLog: [
+      { id: "act-demo-1", at: Date.now() - 3600000, userName: profile.name || "مدیر فروشگاه", action: "راه‌اندازی داده نمایشی", detail: "حساب کاری نمونه فروشگاه مهر" },
+    ],
   };
 }
