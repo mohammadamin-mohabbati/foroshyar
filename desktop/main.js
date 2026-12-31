@@ -11,6 +11,29 @@ const os = require("os");
 const APP_ID = "ir.foroshyar.desktop";
 const isDev = !app.isPackaged;
 
+/* حالت قابل حمل — نسخه بدون نصب:
+   اگر فایل «PORTABLE» کنار exe باشد یا متغیر محیطی PORTABLE_EXECUTABLE_DIR
+   تنظیم شده باشد، همه داده‌ها در پوشه «Data» کنار برنامه ذخیره می‌شود
+   (سازگار با فلش USB و انتقال بین سیستم‌ها). در صورت خطا به حالت عادی برمی‌گردد. */
+try {
+  const exeDir = path.dirname(app.getPath("exe"));
+  const marker = path.join(exeDir, "PORTABLE");
+  const isPortable = fs.existsSync(marker) || !!process.env.PORTABLE_EXECUTABLE_DIR;
+  if (isPortable) {
+    const base = process.env.PORTABLE_EXECUTABLE_DIR || exeDir;
+    const dataDir = path.join(base, "Data");
+    fs.mkdirSync(dataDir, { recursive: true });
+    app.setPath("userData", dataDir);
+    app.setPath("cache", path.join(dataDir, "Cache"));
+    app.setPath("logs", path.join(dataDir, "Logs"));
+    if (fs.existsSync(marker) && marker !== path.join(base, "PORTABLE")) {
+      /* مارکر داخل پوشه برنامه است ولی داده در ریشه قابل حمل نگه داشته می‌شود */
+    }
+  }
+} catch {
+  /* هر خطایی → ذخیره‌سازی عادی در %APPDATA% */
+}
+
 let mainWindow = null;
 let server = null;
 let serverPort = 0;
