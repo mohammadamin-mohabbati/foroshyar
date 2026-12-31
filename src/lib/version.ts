@@ -14,5 +14,5 @@ export const APP_BUILD: number = (() => {
 })();
 
 /** تاریخ انتشار این نسخه (ISO میلادی) — با هر انتشار به‌روز می‌شود */
-export const APP_RELEASE_ISO = "2026-12-31";
+export const APP_RELEASE_ISO = "2027-01-01";
 export const APP_RELEASE_TS = Date.parse(`${APP_RELEASE_ISO}T00:00:00`);

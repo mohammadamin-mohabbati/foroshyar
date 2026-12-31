@@ -27,13 +27,15 @@ import { ReturnsScreen } from "@/components/froshyar/returns-screen";
 import { PriceStatsScreen } from "@/components/froshyar/price-stats-screen";
 import { THEMES } from "@/lib/store";
 import { ProApp } from "@/components/pro/pro-app";
+import { DirectionProvider } from "@radix-ui/react-direction";
 
 /** واریانت این بیلد — "windows" یا "mobile" */
 const VARIANT = process.env.NEXT_PUBLIC_VARIANT === "windows" ? "windows" : "mobile";
 
 export default function Page() {
-  if (VARIANT === "windows") return <ProApp />;
-  return <MobileApp />;
+  /* کل اپلیکیشن از ریشه راست‌به‌چپ است — همه کامپوننت‌های رادیکس
+     (تب، دیالوگ، منو، سلکت و…) همین جهت را به ارث می‌برند */
+  return <DirectionProvider dir="rtl">{VARIANT === "windows" ? <ProApp /> : <MobileApp />}</DirectionProvider>;
 }
 
 function MobileApp() {

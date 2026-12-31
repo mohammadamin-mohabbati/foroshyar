@@ -39,6 +39,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { DirectionProvider } from "@radix-ui/react-direction";
 import { ProApp } from "@/components/pro/pro-app";
 
 const toFa = (v: string | number) =>
@@ -318,7 +319,9 @@ export function DownloadPortal() {
   if (mode === "app") {
     return (
       <div className="min-h-screen">
-        <ProApp />
+        <DirectionProvider dir="rtl">
+          <ProApp />
+        </DirectionProvider>
         <Button
           onClick={() => setMode("portal")}
           className="fixed bottom-4 left-4 z-[100] gap-2 rounded-full shadow-lg"

@@ -95,3 +95,4 @@ backup/
 # خروجی بیلد ویندوز و نصب‌کننده — فقط در Release منتشر می‌شوند
 /dist-desktop/
 desktop/*.exe
+dist-android/
